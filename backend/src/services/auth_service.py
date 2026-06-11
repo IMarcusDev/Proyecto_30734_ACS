@@ -1,4 +1,3 @@
-from src.models.user import User
 from src.repositories.user_repository import UserRepository
 from src.services.password_service import PasswordService
 from src.services.jwt_service import JwtService
