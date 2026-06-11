@@ -1,0 +1,4 @@
+# Backend
+backend/venv/
+__pycache__
+.env
