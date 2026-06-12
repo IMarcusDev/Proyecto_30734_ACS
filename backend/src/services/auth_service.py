@@ -13,10 +13,10 @@ class AuthService:
     user = self.user_repo.get_by_username(username)
 
     if not user:
-      raise Exception("Invalid credentials")
+      raise ValueError("Invalid credentials")
 
     if not self.password_serv.verify_password(password, user.password):
-      raise Exception("Invalid credentials")
+      raise ValueError("Invalid credentials")
 
     token = self.jwt_serv.generate_token(user.id)
 

@@ -8,11 +8,7 @@ class PasswordService:
       bcrypt.gensalt()
     ).decode()
 
-  def verify_password(
-    self,
-    password: str,
-    password_hash: str
-  ) -> bool:
+  def verify_password(self, password: str, password_hash: str) -> bool:
     return bcrypt.checkpw(
       password.encode(),
       password_hash.encode()

@@ -8,8 +8,6 @@ from src.services.jwt_service import JwtService
 def jwt_required(func):
   @wraps(func)
   def wrapper(*args, **kwargs):
-    print(request.headers)
-
     auth_header = request.headers.get('Authorization')
 
     if not auth_header:

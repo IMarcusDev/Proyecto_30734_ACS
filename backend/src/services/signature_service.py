@@ -1,7 +1,11 @@
+from pathlib import Path
+
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
 
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
+
+from src.config.dotenv import Env
 
 
 class SignatureService:
@@ -63,4 +67,27 @@ class SignatureService:
           encoding=serialization.Encoding.PEM,
           format=serialization.PublicFormat.SubjectPublicKeyInfo
         )
+      )
+
+  def load_private_key_from_pem(self, pem: str):
+    return serialization.load_pem_private_key(
+      pem.encode(),
+      password=None
+    )
+
+  def load_private_key(self, serial: str):
+    path = Path(f'{Env.CERTS_DIR}/{serial}.pem')
+
+    with open(path, "rb") as f:
+      return serialization.load_pem_private_key(
+        f.read(),
+        password=None
+      )
+
+  def load_public_key(self, serial: str):
+    path = Path(f'{Env.CERTS_DIR}/{serial}.pem')
+
+    with open(path, "rb") as f:
+      return serialization.load_pem_public_key(
+        f.read()
       )

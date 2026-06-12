@@ -2,3 +2,8 @@
 backend/venv/
 __pycache__
 .env
+
+## Storage
+backend/storage/certificates/*.pem
+backend/storage/documents/*.pdf
+backend/storage/documents/*.sig

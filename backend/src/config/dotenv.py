@@ -25,3 +25,6 @@ class Env:
 
   JWT_SECRET = required_env('JWT_SECRET')
   JWT_EXPIRATION_HOURS = int(os.getenv('JWT_EXPIRATION_HOURS', '1'))
+
+  DOCUMENTS_DIR = os.getenv('DOCUMENTS_DIR', 'documents')
+  CERTS_DIR = os.getenv('CERTS_DIR', 'certs')
