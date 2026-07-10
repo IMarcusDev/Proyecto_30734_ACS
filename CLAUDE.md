@@ -25,18 +25,20 @@ CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto` and `bandit -r
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`), post-Sprint 4
+### Current state: FastAPI service (`services/crypto/`), post-Sprint 5
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 
-- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`, `/verify`, `/hash`, `/crypt`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape. `/verify/{document_id}` is the **public verification portal** (no auth), alongside `/cert/ca` and `/cert/crl`.
+- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`, `/verify`, `/hash`, `/crypt`, `/audit`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape. `/verify/{document_id}` is the **public verification portal** (no auth), alongside `/cert/ca` and `/cert/crl`.
 - `src/schemas/` — Pydantic request/response models per domain.
 - `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CaService` (simulated Root CA: generated once, private key encrypted on disk with `CA_KEY_PASSWORD`), `CertificateService` (X.509 **CA-signed** issuance, chain/validity checks), `SignatureService` (RSA-3072 PSS; `sign_digest`/`verify_digest` over prehashed SHA-256), `HashService` (SHA-256/512, wired at `/hash`), `CryptService` (hybrid AES-256-GCM + RSA-OAEP envelopes per ADR-005, wired at `/crypt` — encrypt *to* a certificate holder, decrypt with their private key), `FileService` (path-traversal-safe), `DocumentService` (signs/verifies the document's SHA-256 digest).
 - `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist, `CertificateRepository` for cert metadata + CRL, `DocumentRepository`).
-- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. `AuditLog` gets wired in Sprint 5.
-- `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` table-creation entrypoint (imports all models).
-- `src/security/dependencies.py` — `get_current_user` dependency (HTTPBearer): verifies the JWT and rejects denylisted `jti`s.
+- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`.
+- `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` entrypoint: creates tables **and** applies RLS policies (`rls_policies.py`, PostgreSQL only).
+- `src/security/` — `dependencies.py` (`get_current_user`: verifies JWT, rejects denylisted `jti`s, sets the RLS context), `permissions.py` (**single source of truth** RBAC matrix, `accion:recurso:alcance` with `own`/`any`; helpers `require()` and `require_owner_or()`), `rls.py` (`set_rls_context` via `set_config(..., true)` per transaction; no-op outside PostgreSQL; role `service` is used for controlled public reads in `/verify` and `/cert/crl`).
 - `src/config/dotenv.py` — `Env` class; required env vars fail at import time; `JWT_SECRET` shorter than 32 chars is rejected.
+
+Security (post-Sprint 5): roles are `firmante`/`admin` carried as a JWT claim (re-read from DB on refresh; role changes require re-login). Admins get `:any` scopes (read/revoke/delete on others' resources) but **cannot sign** others' documents. First admin is bootstrapped manually in the DB (`UPDATE users SET role='admin' ...`). `AuditService` writes structured events (action/resource/outcome/ip) to `audit_logs` — auditing failures never break the request. `main.py` adds security headers to every response and in-memory rate limiting on `/auth/*` (20 req/min per IP → 429).
 
 Certificate lifecycle: issuance stores the PEM on disk **and** metadata in the DB (owned by the JWT user); revocation creates a `Revocation` row (public CRL at `GET /cert/crl`) and keeps the PEM; `GET /cert/{serial}` computes `status` (`valid|expired|revoked|invalid`) from chain verification + validity window + CRL. `GET /cert/ca` (public) serves the trust anchor.
 

@@ -1,6 +1,6 @@
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,8 @@ from src.schemas.document import (
   DocumentSignResponse,
 )
 from src.security.dependencies import get_current_user
+from src.security.permissions import require_owner_or
+from src.services.audit_service import AuditService
 from src.services.ca_service import CaService
 from src.services.certificate_service import CertificateService
 from src.services.document_service import DocumentService
@@ -31,14 +33,14 @@ def build_document_service() -> DocumentService:
   return DocumentService(FileService(), SignatureService(), HashService())
 
 
-def get_owned_document(db: Session, user: dict, filename: str) -> Document:
+def get_accessible_document(db: Session, user: dict, filename: str, action: str) -> Document:
   document = DocumentRepository(db).get_by_filename(filename)
 
   if document is None:
     raise HTTPException(status_code=404, detail=f'File not found: {filename}')
 
-  if document.user_id != int(user['sub']):
-    raise HTTPException(status_code=403, detail='No puede acceder a un documento ajeno')
+  # own para el dueño; admin accede vía <action>:document:any
+  require_owner_or(user, document.user_id, f'{action}:document')
 
   return document
 
@@ -46,6 +48,7 @@ def get_owned_document(db: Session, user: dict, filename: str) -> Document:
 @router.post('/upload', status_code=201)
 def upload_document(
   file: UploadFile,
+  request: Request,
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
@@ -74,6 +77,9 @@ def upload_document(
       user_id=int(user['sub'])
     )
 
+    AuditService(db).log('upload:document', resource=f'document:{document.id}',
+                         user_id=int(user['sub']), request=request)
+
     return {
       'id': document.id,
       'file_path': file_path,
@@ -100,10 +106,12 @@ def list_own_documents(
 def sign_document(
   file_name: str,
   body: DocumentSignRequest,
+  request: Request,
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
-  document = get_owned_document(db, user, f'{file_name}.pdf')
+  # Firmar es siempre sobre documento propio (sign:document:own)
+  document = get_accessible_document(db, user, f'{file_name}.pdf', 'sign')
 
   # El certificado debe ser del firmante y estar vigente
   certificate_record = CertificateRepository(db).get_by_serial(body.certificate_serial)
@@ -149,6 +157,10 @@ def sign_document(
 
     DocumentRepository(db).mark_signed(document, body.certificate_serial)
 
+    AuditService(db).log('sign:document', resource=f'document:{document.id}',
+                         user_id=int(user['sub']),
+                         detail=f'cert={body.certificate_serial}', request=request)
+
     return result
 
   except HTTPException:
@@ -168,7 +180,7 @@ def get_document(
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
-  document = get_owned_document(db, user, os.path.basename(file_path))
+  document = get_accessible_document(db, user, os.path.basename(file_path), 'read')
 
   try:
     file_service = FileService()
@@ -195,10 +207,11 @@ def get_document(
 @router.delete('/{file_path:path}')
 def delete_document(
   file_path: str,
+  request: Request,
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
-  document = get_owned_document(db, user, os.path.basename(file_path))
+  document = get_accessible_document(db, user, os.path.basename(file_path), 'delete')
 
   try:
     file_service = FileService()
@@ -212,6 +225,9 @@ def delete_document(
       sig_file.unlink()
 
     DocumentRepository(db).delete(document)
+
+    AuditService(db).log('delete:document', resource=f'document:{document.id}',
+                         user_id=int(user['sub']), request=request)
 
     return {'message': 'Documento eliminado correctamente'}
 

@@ -1,6 +1,6 @@
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,7 @@ from src.db.conn import get_db
 from src.repositories.certificate_repository import CertificateRepository
 from src.schemas.crypt import DecryptRequest, EncryptResponse
 from src.security.dependencies import get_current_user
+from src.services.audit_service import AuditService
 from src.services.ca_service import CaService
 from src.services.certificate_service import CertificateService
 from src.services.crypt_service import CryptService
@@ -18,6 +19,7 @@ router = APIRouter(prefix='/crypt', tags=['encryption'])
 
 @router.post('/encrypt', response_model=EncryptResponse)
 def encrypt_file(
+  request: Request,
   file: UploadFile,
   certificate_serial: str = Form(),
   user: dict = Depends(get_current_user),
@@ -55,6 +57,9 @@ def encrypt_file(
     filename=file.filename or ''
   )
 
+  AuditService(db).log('encrypt:file', resource=f'cert:{certificate_serial}',
+                       user_id=int(user['sub']), request=request)
+
   return {
     'certificate_serial': certificate_serial,
     'envelope': envelope,
@@ -64,9 +69,13 @@ def encrypt_file(
 @router.post('/decrypt')
 def decrypt_file(
   body: DecryptRequest,
-  user: dict = Depends(get_current_user)
+  request: Request,
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
 ):
   """Descifra un sobre híbrido con la clave privada RSA del destinatario."""
+  audit = AuditService(db)
+
   try:
     private_key = SignatureService().load_private_key_from_pem(body.private_key)
 
@@ -75,10 +84,20 @@ def decrypt_file(
       private_key
     )
 
+    audit.log('decrypt:file', resource=body.envelope.filename or None,
+              user_id=int(user['sub']), request=request)
+
   except ValueError as e:
+    audit.log('decrypt:file', user_id=int(user['sub']),
+              outcome='failure', detail=str(e), request=request)
+
     raise HTTPException(status_code=400, detail=str(e))
 
   except Exception:
+    audit.log('decrypt:file', user_id=int(user['sub']),
+              outcome='failure', detail='clave incorrecta o sobre corrupto',
+              request=request)
+
     raise HTTPException(
       status_code=400,
       detail='No se pudo descifrar: clave incorrecta o sobre corrupto'

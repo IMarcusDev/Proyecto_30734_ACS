@@ -1,5 +1,5 @@
 from cryptography.hazmat.primitives import serialization
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from src.db.conn import get_db
@@ -12,6 +12,9 @@ from src.schemas.certificate import (
   CrlEntry,
 )
 from src.security.dependencies import get_current_user
+from src.security.permissions import require_owner_or
+from src.security.rls import set_rls_context
+from src.services.audit_service import AuditService
 from src.services.ca_service import CaService
 from src.services.certificate_service import CertificateService
 from src.services.signature_service import SignatureService
@@ -32,6 +35,8 @@ def get_ca_certificate():
 # Registro CRL público: estado de revocación consultable sin autenticación
 @router.get('/crl', response_model=list[CrlEntry])
 def get_crl(db: Session = Depends(get_db)):
+  set_rls_context(db, None, 'service')
+
   return [
     {
       'serial': certificate.serial,
@@ -57,6 +62,7 @@ def list_own_certificates(
 @router.post('/', response_model=CertificateIssueResponse, status_code=201)
 def issue_certificate(
   body: CertificateIssueRequest,
+  request: Request,
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
@@ -84,6 +90,9 @@ def issue_certificate(
       issued_at=certificate.not_valid_before_utc,
       expires_at=certificate.not_valid_after_utc,
     )
+
+    AuditService(db).log('issue:cert', resource=f'cert:{hex(certificate.serial_number)}',
+                         user_id=int(user['sub']), request=request)
 
     cert_pem = certificate.public_bytes(serialization.Encoding.PEM).decode()
 
@@ -119,6 +128,8 @@ def get_certificate(
       status_code=404,
       detail=f'No se encontró el certificado con serial {serial}'
     )
+
+  require_owner_or(user, record.user_id, 'read:cert')
 
   try:
     certificate_service = build_certificate_service()
@@ -160,6 +171,7 @@ def get_certificate(
 @router.delete('/{serial}')
 def revoke_certificate(
   serial: str,
+  request: Request,
   reason: str | None = None,
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
@@ -173,12 +185,8 @@ def revoke_certificate(
       detail=f'No se encontró el certificado con serial {serial}'
     )
 
-  # Solo el titular puede revocar su certificado (RBAC completo en Sprint 5)
-  if record.user_id != int(user['sub']):
-    raise HTTPException(
-      status_code=403,
-      detail='No puede revocar un certificado ajeno'
-    )
+  # El titular revoca lo suyo; admin puede revocar cualquiera (revoke:cert:any)
+  require_owner_or(user, record.user_id, 'revoke:cert')
 
   if record.status == 'revoked':
     raise HTTPException(
@@ -187,5 +195,8 @@ def revoke_certificate(
     )
 
   repo.revoke(record, reason)
+
+  AuditService(db).log('revoke:cert', resource=f'cert:{serial}',
+                       user_id=int(user['sub']), detail=reason, request=request)
 
   return {'message': 'Certificado revocado correctamente'}

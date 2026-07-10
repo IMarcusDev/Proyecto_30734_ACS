@@ -1,6 +1,6 @@
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from src.config.dotenv import Env
@@ -8,6 +8,8 @@ from src.db.conn import get_db
 from src.repositories.certificate_repository import CertificateRepository
 from src.repositories.document_repository import DocumentRepository
 from src.schemas.document import VerifyResponse
+from src.security.rls import set_rls_context
+from src.services.audit_service import AuditService
 from src.services.ca_service import CaService
 from src.services.certificate_service import CertificateService
 from src.services.document_service import DocumentService
@@ -20,7 +22,10 @@ router = APIRouter(prefix='/verify', tags=['verification'])
 
 
 @router.get('/{document_id}', response_model=VerifyResponse)
-def verify_document(document_id: int, db: Session = Depends(get_db)):
+def verify_document(document_id: int, request: Request, db: Session = Depends(get_db)):
+  # Lectura pública controlada: las políticas RLS permiten SELECT al rol 'service'
+  set_rls_context(db, None, 'service')
+
   document = DocumentRepository(db).get_by_id(document_id)
 
   if document is None:
@@ -99,11 +104,18 @@ def verify_document(document_id: int, db: Session = Depends(get_db)):
   except FileNotFoundError:
     pass
 
+  is_valid = integrity_ok and signature_valid and certificate_ok
+
+  AuditService(db).log('verify:document', resource=f'document:{document.id}',
+                       outcome='success' if is_valid else 'failure',
+                       detail=f'integrity={integrity_ok} signature={signature_valid}',
+                       request=request)
+
   return {
     **base,
     'signed': True,
     'signed_at': document.signed_at.isoformat(),
     'signature_valid': signature_valid,
     'certificate': certificate_info,
-    'is_valid': integrity_ok and signature_valid and certificate_ok,
+    'is_valid': is_valid,
   }

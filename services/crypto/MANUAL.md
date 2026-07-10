@@ -66,9 +66,21 @@ uvicorn main:app --reload
 
 La documentación interactiva (Swagger UI) queda disponible en `http://localhost:8000/docs`.
 
+# Seguridad (RBAC + RLS)
+
+- **Roles**: `firmante` (default al registrarse) y `admin`. El rol viaja como claim en el JWT; un cambio de rol es efectivo al siguiente login/refresh.
+- **RBAC**: cada endpoint verifica permisos `accion:recurso:alcance` (`own`/`any`) contra la matriz única en `src/security/permissions.py` (Seguridad.md §3). El firmante gestiona solo lo suyo; el admin puede leer/revocar/eliminar recursos de cualquiera (no puede *firmar* documentos ajenos).
+- **Bootstrap del primer admin** (una sola vez, en la BD):
+  ```sql
+  UPDATE users SET role = 'admin' WHERE username = '<tu_usuario>';
+  ```
+- **RLS**: `python -m src.db` también aplica las políticas Row-Level Security en PostgreSQL (`certificates`, `documents`, `audit_logs`, `revocations`). La app fija `app.current_user_id`/`app.current_user_role` por transacción (`set_config(..., true)`); conectarse con un rol de BD **sin `BYPASSRLS`** (RS-13).
+- **Rate limiting**: máximo 20 peticiones/minuto por IP sobre `/auth/*` → `429`.
+- **Headers**: todas las respuestas incluyen `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store` y una CSP restrictiva.
+
 # Endpoints
 
-> **Formato de errores:** todos los errores devuelven `{"detail": "<mensaje>"}` (convención FastAPI). Los cuerpos inválidos (campos faltantes, contraseña corta, etc.) devuelven `422` con el detalle de validación de Pydantic.
+> **Formato de errores:** todos los errores devuelven `{"detail": "<mensaje>"}` (convención FastAPI). Los cuerpos inválidos (campos faltantes, contraseña corta, etc.) devuelven `422` con el detalle de validación de Pydantic. Acceso sin permiso RBAC → `403 {"detail": "Forbidden"}`.
 
 ## AUTH
 
@@ -166,9 +178,19 @@ Crea un nuevo usuario (**registro público**, no requiere token).
 
 ```
 
+### GET `/users/`
+
+**Solo admin** (`list:users`). Lista todos los usuarios.
+
+### PATCH `/users/<user_id>/role`
+
+**Solo admin** (`update:user:any`). Cambia el rol de un usuario (`firmante` | `admin`). El cambio es efectivo en el siguiente login/refresh del usuario afectado.
+
+**Parámetros de entrada** `application/json`: `{"role": "admin"}`
+
 ### GET `/users/<user_id>`
 
-Obtiene los datos de un usuario por su ID. Requiere `Authorization: Bearer <token>`.
+Obtiene los datos de un usuario. Propio (`read:user:own`) o cualquiera si admin (`read:user:any`). Requiere `Authorization: Bearer <token>`.
 
 **Respuesta exitosa** `200`
 ```json
@@ -191,7 +213,7 @@ Obtiene los datos de un usuario por su ID. Requiere `Authorization: Bearer <toke
 
 ### PUT `/users/<user_id>`
 
-Actualiza el nombre y/o la contraseña. Requiere token y solo permite modificar **la propia cuenta** (RBAC completo llega en el Sprint 5).
+Actualiza el nombre y/o la contraseña. Propio o cualquiera si admin (`update:user:any`).
 
 **Parámetros de entrada** `application/json`
 
@@ -206,7 +228,7 @@ Actualiza el nombre y/o la contraseña. Requiere token y solo permite modificar 
 
 ### DELETE `/users/<user_id>`
 
-Elimina la cuenta. Requiere token y solo permite eliminar **la propia cuenta**.
+Elimina la cuenta. Propia o cualquiera si admin (`delete:user:any`).
 
 **Respuesta exitosa** `200`
 ```json
@@ -450,6 +472,31 @@ Elimina un documento propio: archivo, firma `.sig` (si existe) y registro en bas
 Casos: documento sin firmar → `signed: false, is_valid: false`; documento alterado → `integrity_ok: false, signature_valid: false`; certificado revocado → la firma verifica pero `is_valid: false` con `certificate.status: "revoked"`.
 
 **Error** `404` — documento inexistente.
+
+## AUDIT — Auditoría
+
+### GET `/audit/`
+
+Devuelve los últimos 100 eventos de auditoría **del usuario autenticado** (`read:audit:own`). Con `?all=1` devuelve la auditoría global (**solo admin**, `read:audit:any`).
+
+**Respuesta exitosa** `200`
+```json
+[
+  {
+    "id":         42,
+    "user_id":    1,
+    "action":     "sign:document",
+    "resource":   "document:7",
+    "outcome":    "success",
+    "detail":     "cert=0x1a2b3c...",
+    "ip_address": "10.0.0.5",
+    "created_at": "2026-07-10T00:00:00+00:00"
+  }
+]
+
+```
+
+Acciones auditadas: `login` (éxito y fallo), `refresh` (fallo), `logout`, `create:user`, `update:user`, `update:user-role`, `delete:user`, `issue:cert`, `revoke:cert`, `upload:document`, `sign:document`, `delete:document`, `verify:document` (portal público), `encrypt:file`, `decrypt:file` (éxito y fallo).
 
 ## HASH — Integridad
 
