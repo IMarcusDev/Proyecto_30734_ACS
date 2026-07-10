@@ -25,15 +25,17 @@ CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto` and `bandit -r
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`), post-Sprint 1
+### Current state: FastAPI service (`services/crypto/`), post-Sprint 2
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 
 - `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape.
 - `src/schemas/` — Pydantic request/response models per domain.
-- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CertificateService` (X.509, currently **self-signed**), `SignatureService` (RSA-3072 PSS), `HashService` (SHA-256), `CryptService` (Fernet/AES), `FileService` (path-traversal-safe), `DocumentService`. `HashService` and `CryptService` are **not yet wired to any route**.
-- `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist).
-- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. Only `User` and `RevokedToken` are written by routes so far; the rest get wired in Sprints 2–3.
+- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CaService` (simulated Root CA: generated once, private key encrypted on disk with `CA_KEY_PASSWORD`), `CertificateService` (X.509 **CA-signed** issuance, chain/validity checks), `SignatureService` (RSA-3072 PSS), `HashService` (SHA-256), `CryptService` (Fernet/AES), `FileService` (path-traversal-safe), `DocumentService`. `HashService` and `CryptService` are **not yet wired to any route**.
+- `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist, `CertificateRepository` for cert metadata + CRL).
+- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. `Document` and `AuditLog` get wired in Sprints 3 and 5.
+
+Certificate lifecycle: issuance stores the PEM on disk **and** metadata in the DB (owned by the JWT user); revocation creates a `Revocation` row (public CRL at `GET /cert/crl`) and keeps the PEM; `GET /cert/{serial}` computes `status` (`valid|expired|revoked|invalid`) from chain verification + validity window + CRL. `GET /cert/ca` (public) serves the trust anchor.
 - `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` table-creation entrypoint (imports all models).
 - `src/security/dependencies.py` — `get_current_user` dependency (HTTPBearer): verifies the JWT and rejects denylisted `jti`s.
 - `src/config/dotenv.py` — `Env` class; required env vars fail at import time; `JWT_SECRET` shorter than 32 chars is rejected.

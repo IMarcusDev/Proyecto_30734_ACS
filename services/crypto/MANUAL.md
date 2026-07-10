@@ -31,6 +31,7 @@ Notas:
 
 - `JWT_SECRET` debe tener **mínimo 32 caracteres** (el servicio no arranca con un secreto más corto). Generar con `openssl rand -hex 32`.
 - `JWT_EXPIRATION_HOURS` controla la vida del access token y `JWT_REFRESH_EXPIRATION_HOURS` la del refresh token.
+- `CA_KEY_PASSWORD` (**mínimo 16 caracteres**) cifra la clave privada de la Root CA en disco. La CA se genera automáticamente la primera vez que se necesita, en `CA_DIR` (`ca_key.pem` cifrada + `ca_cert.pem`).
 
 ## Creación de Base de Datos
 
@@ -219,11 +220,40 @@ Elimina la cuenta. Requiere token y solo permite eliminar **la propia cuenta**.
 
 ## CERT
 
-> Todos los endpoints requieren `Authorization: Bearer <token>`.
+> Salvo `/cert/ca` y `/cert/crl` (públicos), todos los endpoints requieren `Authorization: Bearer <token>`.
+
+### GET `/cert/ca`
+
+**Público.** Devuelve el certificado de la Root CA simulada (ancla de confianza) para verificar la cadena desde cualquier cliente.
+
+**Respuesta exitosa** `200`
+```json
+{
+  "ca_certificate": "-----BEGIN CERTIFICATE-----\n..."
+}
+
+```
+
+### GET `/cert/crl`
+
+**Público.** Registro de revocación (CRL propio): lista de certificados revocados con fecha y motivo.
+
+**Respuesta exitosa** `200`
+```json
+[
+  {
+    "serial":      "0x1a2b3c...",
+    "common_name": "jdoe",
+    "revoked_at":  "2026-07-10T00:00:00+00:00",
+    "reason":      "clave comprometida"
+  }
+]
+
+```
 
 ### POST `/cert/`
 
-Genera un par de claves RSA, emite un certificado X.509 autofirmado y devuelve la clave privada al cliente. El servidor guarda únicamente el certificado. *(La emisión firmada por la CA simulada llega en el Sprint 2.)*
+Genera un par de claves RSA-3072, emite un certificado X.509 **firmado por la Root CA** (con `BasicConstraints` y `KeyUsage` de firma) y devuelve la clave privada al cliente. El servidor guarda el certificado en disco y sus metadatos en la base de datos, asociados al usuario autenticado.
 
 **Parámetros de entrada** `application/json`
 
@@ -236,40 +266,59 @@ Genera un par de claves RSA, emite un certificado X.509 autofirmado y devuelve l
 **Respuesta exitosa** `201`
 ```json
 {
-  "certificate":   "-----BEGIN CERTIFICATE-----\n...",
-  "private_key":   "-----BEGIN PRIVATE KEY-----\n...",
-  "serial_number": "0x1a2b3c..."
+  "certificate":    "-----BEGIN CERTIFICATE-----\n...",
+  "private_key":    "-----BEGIN PRIVATE KEY-----\n...",
+  "serial_number":  "0x1a2b3c...",
+  "ca_certificate": "-----BEGIN CERTIFICATE-----\n..."
 }
+
+```
+
+### GET `/cert/`
+
+Lista los certificados **del usuario autenticado** (metadatos + estado desde la base de datos).
+
+**Respuesta exitosa** `200`
+```json
+[
+  {
+    "serial":       "0x1a2b3c...",
+    "common_name":  "jdoe",
+    "organization": "Acme",
+    "country":      "EC",
+    "status":       "valid",
+    "issued_at":    "2026-07-10T00:00:00+00:00",
+    "expires_at":   "2027-07-10T00:00:00+00:00"
+  }
+]
 
 ```
 
 ### GET `/cert/<serial>`
 
-Consulta los metadatos de un certificado almacenado por su número de serie (hexadecimal).
+Consulta un certificado por su número de serie (hexadecimal) con **validación completa**: cadena de confianza contra la CA, ventana de vigencia y estado de revocación. `status` es uno de `valid | expired | revoked | invalid`.
 
 **Respuesta exitosa** `200`
 ```json
 {
-  "serial_number": "0x1a2b3c...",
-  "subject":       "CN=jdoe,O=Acme,C=EC",
-  "valid_from":    "2025-01-01T00:00:00+00:00",
-  "valid_until":   "2026-01-01T00:00:00+00:00",
-  "is_valid":      true
+  "serial_number":     "0x1a2b3c...",
+  "subject":           "CN=jdoe,O=Acme,C=EC",
+  "valid_from":        "2026-07-10T00:00:00+00:00",
+  "valid_until":       "2027-07-10T00:00:00+00:00",
+  "status":            "valid",
+  "chain_valid":       true,
+  "is_valid":          true,
+  "revoked_at":        null,
+  "revocation_reason": null
 }
 
 ```
 
-**Error** `404`
-```json
-{
-  "detail": "No se encontró el certificado con serial 0x1a2b3c..."
-}
+**Error** `404` — serial no registrado.
 
-```
+### DELETE `/cert/<serial>?reason=<motivo>`
 
-### DELETE `/cert/<serial>`
-
-Revoca (elimina) un certificado del servidor. *(El registro de revocación con CRL llega en el Sprint 2.)*
+Revoca un certificado: crea una entrada en el registro CRL y marca el estado como `revoked`. El archivo `.pem` **no se elimina** (el historial se conserva). Solo el titular puede revocar su certificado.
 
 **Respuesta exitosa** `200`
 ```json
@@ -279,7 +328,7 @@ Revoca (elimina) un certificado del servidor. *(El registro de revocación con C
 
 ```
 
-**Error** `404` — certificado inexistente.
+**Errores** `403` certificado ajeno · `404` inexistente · `409` ya revocado.
 
 ## DOCUMENT
 

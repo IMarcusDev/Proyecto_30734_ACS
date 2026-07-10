@@ -11,6 +11,7 @@ class CertificateIssueResponse(BaseModel):
   certificate: str
   private_key: str
   serial_number: str
+  ca_certificate: str
 
 
 class CertificateInfoResponse(BaseModel):
@@ -18,4 +19,26 @@ class CertificateInfoResponse(BaseModel):
   subject: str
   valid_from: str
   valid_until: str
+  # valid | expired | revoked | invalid
+  status: str
+  chain_valid: bool
   is_valid: bool
+  revoked_at: str | None = None
+  revocation_reason: str | None = None
+
+
+class CertificateListItem(BaseModel):
+  serial: str
+  common_name: str
+  organization: str
+  country: str
+  status: str
+  issued_at: str
+  expires_at: str
+
+
+class CrlEntry(BaseModel):
+  serial: str
+  common_name: str
+  revoked_at: str
+  reason: str | None = None
