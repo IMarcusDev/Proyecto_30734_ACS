@@ -42,3 +42,9 @@ class Env:
 
   DOCUMENTS_DIR = os.getenv('DOCUMENTS_DIR', 'documents')
   CERTS_DIR = os.getenv('CERTS_DIR', 'certs')
+
+  # CA simulada: la clave privada se cifra en disco (simulación de HSM)
+  CA_DIR = os.getenv('CA_DIR', './storage/ca')
+  CA_KEY_PASSWORD = required_secret('CA_KEY_PASSWORD', 16)
+  CA_COMMON_NAME = os.getenv('CA_COMMON_NAME', 'Root CA Simulada ISSW')
+  CA_ORGANIZATION = os.getenv('CA_ORGANIZATION', 'Universidad de las Fuerzas Armadas ESPE')

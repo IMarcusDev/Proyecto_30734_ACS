@@ -17,5 +17,7 @@ dist/
 # Almacenamiento local (certificados, documentos, firmas, claves)
 services/crypto/storage/certificates/*
 services/crypto/storage/documents/*
+services/crypto/storage/ca/*
 !services/crypto/storage/certificates/.gitkeep
 !services/crypto/storage/documents/.gitkeep
+!services/crypto/storage/ca/.gitkeep
