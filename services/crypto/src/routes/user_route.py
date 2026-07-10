@@ -5,9 +5,7 @@ from src.db.conn import SessionLocal
 from src.repositories.user_repository import UserRepository
 from src.services.user_service import UserService
 from src.services.password_service import PasswordService
-from src.services.jwt_service import JwtService
 
-from src.config.dotenv import Env
 
 route_name = '/users'
 

@@ -2,7 +2,6 @@ from flask import Blueprint, jsonify, request, send_file
 
 from src.config.dotenv import Env
 from src.security.decorators import jwt_required
-from src.db.conn import SessionLocal
 from src.services.document_service import DocumentService
 from src.services.file_service import FileService
 from src.services.signature_service import SignatureService

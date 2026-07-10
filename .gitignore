@@ -1,9 +1,21 @@
-# Backend
-backend/venv/
-__pycache__
+# Python
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Secretos y entorno
 .env
 
-## Storage
-backend/storage/certificates/*.pem
-backend/storage/documents/*.pdf
-backend/storage/documents/*.sig
+# Node (gateway / frontend)
+node_modules/
+dist/
+.nuxt/
+.output/
+
+# Almacenamiento local (certificados, documentos, firmas, claves)
+services/crypto/storage/certificates/*
+services/crypto/storage/documents/*
+!services/crypto/storage/certificates/.gitkeep
+!services/crypto/storage/documents/.gitkeep

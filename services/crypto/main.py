@@ -1,3 +1,5 @@
+import os
+
 from flask import Flask
 
 from src.routes.auth_route import auth_bp
@@ -13,4 +15,5 @@ app.register_blueprint(user_bp)
 app.register_blueprint(document_bp)
 app.register_blueprint(cert_bp)
 
-app.run(debug=True)
+if __name__ == '__main__':
+  app.run(debug=os.getenv('FLASK_DEBUG') == '1')
