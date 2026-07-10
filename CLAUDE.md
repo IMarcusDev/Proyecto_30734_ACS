@@ -25,20 +25,22 @@ CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto` and `bandit -r
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`), post-Sprint 2
+### Current state: FastAPI service (`services/crypto/`), post-Sprint 3
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 
-- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape.
+- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`, `/verify`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape. `/verify/{document_id}` is the **public verification portal** (no auth), alongside `/cert/ca` and `/cert/crl`.
 - `src/schemas/` — Pydantic request/response models per domain.
-- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CaService` (simulated Root CA: generated once, private key encrypted on disk with `CA_KEY_PASSWORD`), `CertificateService` (X.509 **CA-signed** issuance, chain/validity checks), `SignatureService` (RSA-3072 PSS), `HashService` (SHA-256), `CryptService` (Fernet/AES), `FileService` (path-traversal-safe), `DocumentService`. `HashService` and `CryptService` are **not yet wired to any route**.
-- `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist, `CertificateRepository` for cert metadata + CRL).
-- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. `Document` and `AuditLog` get wired in Sprints 3 and 5.
-
-Certificate lifecycle: issuance stores the PEM on disk **and** metadata in the DB (owned by the JWT user); revocation creates a `Revocation` row (public CRL at `GET /cert/crl`) and keeps the PEM; `GET /cert/{serial}` computes `status` (`valid|expired|revoked|invalid`) from chain verification + validity window + CRL. `GET /cert/ca` (public) serves the trust anchor.
+- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CaService` (simulated Root CA: generated once, private key encrypted on disk with `CA_KEY_PASSWORD`), `CertificateService` (X.509 **CA-signed** issuance, chain/validity checks), `SignatureService` (RSA-3072 PSS; `sign_digest`/`verify_digest` over prehashed SHA-256), `HashService` (SHA-256), `CryptService` (Fernet/AES, **not yet wired** — Sprint 4), `FileService` (path-traversal-safe), `DocumentService` (signs/verifies the document's SHA-256 digest).
+- `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist, `CertificateRepository` for cert metadata + CRL, `DocumentRepository`).
+- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. `AuditLog` gets wired in Sprint 5.
 - `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` table-creation entrypoint (imports all models).
 - `src/security/dependencies.py` — `get_current_user` dependency (HTTPBearer): verifies the JWT and rejects denylisted `jti`s.
 - `src/config/dotenv.py` — `Env` class; required env vars fail at import time; `JWT_SECRET` shorter than 32 chars is rejected.
+
+Certificate lifecycle: issuance stores the PEM on disk **and** metadata in the DB (owned by the JWT user); revocation creates a `Revocation` row (public CRL at `GET /cert/crl`) and keeps the PEM; `GET /cert/{serial}` computes `status` (`valid|expired|revoked|invalid`) from chain verification + validity window + CRL. `GET /cert/ca` (public) serves the trust anchor.
+
+Document lifecycle: upload stores the file + SHA-256 + owner in the DB (duplicate filenames → 409); signing requires owning both the document and a **non-revoked, unexpired** certificate, and the provided private key must match the certificate (verified server-side before recording `signed_at`/`certificate_serial`); documents are owner-scoped (403 otherwise). Public verification at `GET /verify/{document_id}` checks integrity (hash), signature, and certificate status — `is_valid` only if all three pass.
 
 Users can only update/delete **their own account** until RBAC lands (Sprint 5). User registration (`POST /users/`) is public.
 

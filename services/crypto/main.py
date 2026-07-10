@@ -4,6 +4,7 @@ from src.routes.auth_route import router as auth_router
 from src.routes.certificate_route import router as cert_router
 from src.routes.document_route import router as document_router
 from src.routes.user_route import router as user_router
+from src.routes.verify_route import router as verify_router
 
 app = FastAPI(
   title='Servicio Criptográfico',
@@ -16,6 +17,7 @@ app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(document_router)
 app.include_router(cert_router)
+app.include_router(verify_router)
 
 
 if __name__ == '__main__':

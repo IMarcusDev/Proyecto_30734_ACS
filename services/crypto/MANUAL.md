@@ -332,11 +332,11 @@ Revoca un certificado: crea una entrada en el registro CRL y marca el estado com
 
 ## DOCUMENT
 
-> Todos los endpoints requieren `Authorization: Bearer <token>`.
+> Todos los endpoints requieren `Authorization: Bearer <token>`. Cada documento pertenece al usuario que lo subió; acceder a un documento ajeno devuelve `403`.
 
 ### POST `/document/upload`
 
-Sube un documento PDF al servidor.
+Sube un documento PDF: guarda el archivo, calcula su **hash SHA-256** y lo registra en la base de datos a nombre del usuario autenticado.
 
 **Parámetros de entrada** `multipart/form-data`
 
@@ -347,15 +347,38 @@ Sube un documento PDF al servidor.
 **Respuesta exitosa** `201`
 ```json
 {
+  "id":        1,
   "filename":  "contrato.pdf",
-  "file_path": "/ruta/storage/documents/contrato.pdf"
+  "file_path": "/ruta/storage/documents/contrato.pdf",
+  "sha256":    "9f86d081884c7d65..."
 }
+
+```
+
+**Error** `409` — ya existe un documento con ese nombre.
+
+### GET `/document/`
+
+Lista los documentos **del usuario autenticado** (metadatos, hash y estado de firma).
+
+**Respuesta exitosa** `200`
+```json
+[
+  {
+    "id":                 1,
+    "filename":           "contrato.pdf",
+    "sha256":             "9f86d081884c7d65...",
+    "uploaded_at":        "2026-07-10T00:00:00+00:00",
+    "signed_at":          null,
+    "certificate_serial": null
+  }
+]
 
 ```
 
 ### POST `/document/<file_name>/sign`
 
-Firma digitalmente un documento ya subido usando una clave privada RSA (RSA-PSS/SHA-256). Genera un archivo `.sig` junto al documento original sin modificarlo.
+Firma el **hash SHA-256** del documento con RSA-PSS y lo vincula a un certificado del firmante. Genera un archivo `.sig` junto al documento original sin modificarlo. Validaciones: el documento y el certificado deben ser del usuario, el certificado debe estar vigente (ni revocado ni expirado) y la clave privada aportada debe corresponder al certificado.
 
 **Parámetros de entrada**
 
@@ -363,53 +386,30 @@ Firma digitalmente un documento ya subido usando una clave privada RSA (RSA-PSS/
 |-------|------|-----------|
 | `file_name` | string (sin extensión) | path |
 | `private_key` | string PEM | body JSON |
+| `certificate_serial` | string hex | body JSON |
 
 **Respuesta exitosa** `200`
 ```json
 {
   "file_path": "/ruta/storage/documents/contrato.pdf",
   "sig_path":  "/ruta/storage/documents/contrato.sig",
+  "sha256":    "9f86d081884c7d65...",
   "signature": "b4881f17391bff..."
 }
 
 ```
 
-**Error** `404`
-```json
-{
-  "detail": "File not found: contrato.pdf"
-}
-
-```
+**Errores** `400` clave no corresponde al certificado · `403` documento o certificado ajeno · `404` inexistente · `409` certificado revocado/expirado.
 
 ### GET `/document/<file_name>`
 
-Descarga un documento o consulta sus metadatos. `file_name` incluye la extensión (ej. `contrato.pdf`). Los nombres con `../` (path traversal) se rechazan con `400`.
+Descarga un documento propio o consulta sus metadatos (`?meta=1` devuelve el registro de BD + `size_bytes`). Los nombres con `../` (path traversal) se rechazan.
 
-**Parámetros de entrada**
-
-| Campo | Tipo | Ubicación |
-|-------|------|-----------|
-| `file_name` | string (con extensión) | path |
-| `meta` | boolean | query param (opcional) |
-
-**Respuesta exitosa** `200` — sin `?meta`: descarga el archivo binario.
-
-**Respuesta exitosa** `200` — con `?meta=1`:
-```json
-{
-  "file_path":  "contrato.pdf",
-  "filename":   "contrato.pdf",
-  "size_bytes": 115854
-}
-
-```
-
-**Error** `404` — documento inexistente.
+**Errores** `403` ajeno · `404` inexistente.
 
 ### DELETE `/document/<file_name>`
 
-Elimina un documento del servidor (`file_name` con extensión; la firma `.sig` se elimina por separado).
+Elimina un documento propio: archivo, firma `.sig` (si existe) y registro en base de datos.
 
 **Respuesta exitosa** `200`
 ```json
@@ -418,5 +418,35 @@ Elimina un documento del servidor (`file_name` con extensión; la firma `.sig` s
 }
 
 ```
+
+**Errores** `403` ajeno · `404` inexistente.
+
+## VERIFY — Portal público de verificación
+
+### GET `/verify/<document_id>`
+
+**Público, sin autenticación** (mejora vs FIRMAEC): cualquier persona con el enlace puede verificar un documento firmado. Comprueba **integridad** (hash actual vs hash registrado), **firma** (RSA-PSS contra la clave pública del certificado) y **estado del certificado** (cadena con la CA, vigencia, revocación). `is_valid` es `true` solo si las tres comprobaciones pasan.
+
+**Respuesta exitosa** `200` — documento firmado y válido:
+```json
+{
+  "document_id":     1,
+  "filename":        "contrato.pdf",
+  "sha256":          "9f86d081884c7d65...",
+  "signed":          true,
+  "signed_at":       "2026-07-10T00:00:00+00:00",
+  "integrity_ok":    true,
+  "signature_valid": true,
+  "certificate": {
+    "serial":      "0x1a2b3c...",
+    "common_name": "jdoe",
+    "status":      "valid"
+  },
+  "is_valid":        true
+}
+
+```
+
+Casos: documento sin firmar → `signed: false, is_valid: false`; documento alterado → `integrity_ok: false, signature_valid: false`; certificado revocado → la firma verifica pero `is_valid: false` con `certificate.status: "revoked"`.
 
 **Error** `404` — documento inexistente.
