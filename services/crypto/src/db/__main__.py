@@ -10,8 +10,12 @@ import src.models.revocation  # noqa: F401
 import src.models.revoked_token  # noqa: F401
 
 
+from src.db.rls_policies import apply_rls
+
+
 def create_tables():
   Base.metadata.create_all(bind=engine)
 
 
 create_tables()
+apply_rls()
