@@ -25,3 +25,19 @@ class UserRepository:
     self.db.refresh(user)
 
     return user
+
+  def update(self, user: User, name: str | None = None, password: str | None = None):
+    if name is not None:
+      user.name = name
+
+    if password is not None:
+      user.password = password
+
+    self.db.commit()
+    self.db.refresh(user)
+
+    return user
+
+  def delete(self, user: User):
+    self.db.delete(user)
+    self.db.commit()

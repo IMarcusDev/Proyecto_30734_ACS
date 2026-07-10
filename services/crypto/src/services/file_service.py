@@ -1,23 +1,37 @@
+import re
 from pathlib import Path
 
-from werkzeug.datastructures import FileStorage
-from werkzeug.utils import secure_filename
+from fastapi import UploadFile
+
+
+def secure_filename(filename: str) -> str:
+  name = Path(filename).name
+  name = re.sub(r'[^A-Za-z0-9_.\-]', '_', name)
+  name = name.strip('._')
+
+  return name
 
 
 class FileService:
   def join_path(self, file_name: str, path: str) -> Path:
-    dir = Path(path)
-    return dir / file_name
+    dir = Path(path).resolve()
+    file_path = (dir / file_name).resolve()
 
-  def save_file(self, file: FileStorage, path: str) -> str:
-    file_name = secure_filename(file.filename or "")
+    # Evita path traversal: el archivo debe quedar dentro del directorio base
+    if not file_path.is_relative_to(dir):
+      raise ValueError('Invalid filename')
+
+    return file_path
+
+  def save_file(self, file: UploadFile, path: str) -> str:
+    file_name = secure_filename(file.filename or '')
 
     if not file_name:
-      raise ValueError("Invalid filename")
+      raise ValueError('Invalid filename')
 
     file_path = self.join_path(file_name, path)
 
-    file.save(file_path)
+    file_path.write_bytes(file.file.read())
 
     return str(file_path)
 
@@ -25,7 +39,7 @@ class FileService:
     file_path = self.join_path(file_name, path)
 
     if not file_path.exists():
-      raise FileNotFoundError(f"File not found: {file_name}")
+      raise FileNotFoundError(f'File not found: {file_name}')
 
     return file_path.read_bytes()
 
@@ -33,6 +47,6 @@ class FileService:
     file_path = self.join_path(file_name, path)
 
     if not file_path.exists():
-      raise FileNotFoundError(f"File not found: {file_name}")
+      raise FileNotFoundError(f'File not found: {file_name}')
 
     file_path.unlink()

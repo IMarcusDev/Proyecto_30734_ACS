@@ -18,6 +18,28 @@ class UserService:
     existing_user = self.user_repo.get_by_username(username)
 
     if existing_user:
-      raise ValueError("Username already exists")
+      raise ValueError('Username already exists')
 
     return self.user_repo.create(username, self.password_serv.hash_password(password), name)
+
+  def update_user(self, id: int, name: str | None = None, password: str | None = None) -> User:
+    user = self.user_repo.get_by_id(id)
+
+    if user is None:
+      raise LookupError(f'No se ha encontrado el usuario de id {id}')
+
+    password_hash = (
+      self.password_serv.hash_password(password)
+      if password is not None
+      else None
+    )
+
+    return self.user_repo.update(user, name=name, password=password_hash)
+
+  def delete_user(self, id: int) -> None:
+    user = self.user_repo.get_by_id(id)
+
+    if user is None:
+      raise LookupError(f'No se ha encontrado el usuario de id {id}')
+
+    self.user_repo.delete(user)

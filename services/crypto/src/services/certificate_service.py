@@ -49,6 +49,15 @@ class CertificateService:
     with open(path, "rb") as f:
       return x509.load_pem_x509_certificate(f.read())
 
+  def delete_certificate(self, serial: str):
+    dir = Path(Env.CERTS_DIR)
+    path = dir / f'{int(serial, 16)}.pem'
+
+    if not path.exists():
+      raise FileNotFoundError(f'Certificate not found: {serial}')
+
+    path.unlink()
+
   def validate_certificate(self, certificate) -> bool:
     now = datetime.now().astimezone()
 

@@ -1,26 +1,48 @@
-import jwt
+import uuid
 from datetime import datetime, timedelta, timezone
+
+import jwt
+
+from src.config.dotenv import Env
 
 
 class JwtService:
   def __init__(self, secret_key: str):
     self.secret_key = secret_key
 
-  def generate_token(self, user_id: int):
+  def _generate(self, user_id: int, token_type: str, hours: int) -> str:
+    now = datetime.now(timezone.utc)
+
     payload = {
-      "sub": str(user_id),
-      "exp": datetime.now(timezone.utc) + timedelta(hours=1)
+      'sub': str(user_id),
+      'type': token_type,
+      'jti': str(uuid.uuid4()),
+      'iat': now,
+      'exp': now + timedelta(hours=hours)
     }
 
     return jwt.encode(
       payload,
       self.secret_key,
-      algorithm="HS256"
+      algorithm='HS256'
     )
 
-  def verify_token(self, token: str):
-    return jwt.decode(
+  def generate_token(self, user_id: int) -> str:
+    return self._generate(user_id, 'access', Env.JWT_EXPIRATION_HOURS)
+
+  def generate_refresh_token(self, user_id: int) -> str:
+    return self._generate(user_id, 'refresh', Env.JWT_REFRESH_EXPIRATION_HOURS)
+
+  def verify_token(self, token: str, expected_type: str = 'access') -> dict:
+    payload = jwt.decode(
       token,
       self.secret_key,
-      algorithms=["HS256"]
+      algorithms=['HS256']
     )
+
+    if payload.get('type') != expected_type:
+      raise jwt.InvalidTokenError(
+        f'Se esperaba un token de tipo "{expected_type}"'
+      )
+
+    return payload
