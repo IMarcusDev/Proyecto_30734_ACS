@@ -450,3 +450,99 @@ Elimina un documento propio: archivo, firma `.sig` (si existe) y registro en bas
 Casos: documento sin firmar → `signed: false, is_valid: false`; documento alterado → `integrity_ok: false, signature_valid: false`; certificado revocado → la firma verifica pero `is_valid: false` con `certificate.status: "revoked"`.
 
 **Error** `404` — documento inexistente.
+
+## HASH — Integridad
+
+> Requiere `Authorization: Bearer <token>`.
+
+### POST `/hash/`
+
+Calcula el hash de un archivo.
+
+**Parámetros de entrada** `multipart/form-data`
+
+| Campo | Tipo | Requerido | Default |
+|-------|------|-----------|---------|
+| `file` | File | ✓ | — |
+| `algorithm` | `sha256` \| `sha512` | | `sha256` |
+
+**Respuesta exitosa** `200`
+```json
+{
+  "filename":  "informe.pdf",
+  "algorithm": "sha256",
+  "hash":      "9f86d081884c7d65..."
+}
+
+```
+
+### POST `/hash/compare`
+
+Compara el hash de un archivo con uno esperado (detección de alteraciones). La comparación no distingue mayúsculas.
+
+**Parámetros de entrada** `multipart/form-data`
+
+| Campo | Tipo | Requerido |
+|-------|------|-----------|
+| `file` | File | ✓ |
+| `expected_hash` | string hex | ✓ |
+| `algorithm` | `sha256` \| `sha512` | |
+
+**Respuesta exitosa** `200`
+```json
+{
+  "filename":  "informe.pdf",
+  "algorithm": "sha256",
+  "computed":  "9f86d081884c7d65...",
+  "expected":  "9f86d081884c7d65...",
+  "match":     true
+}
+
+```
+
+## CRYPT — Cifrado híbrido de archivos
+
+> Requiere `Authorization: Bearer <token>`. Esquema ADR-005: el contenido se cifra con **AES-256-GCM** (clave aleatoria por archivo) y esa clave se envuelve con **RSA-OAEP (SHA-256)** usando la clave pública del certificado del destinatario. Solo quien tenga la clave privada del certificado puede descifrar.
+
+### POST `/crypt/encrypt`
+
+Cifra un archivo para el titular de un certificado. El certificado destinatario debe existir y estar vigente (ni revocado ni expirado).
+
+**Parámetros de entrada** `multipart/form-data`
+
+| Campo | Tipo | Requerido |
+|-------|------|-----------|
+| `file` | File | ✓ |
+| `certificate_serial` | string hex | ✓ |
+
+**Respuesta exitosa** `200` — el "sobre" cifrado (guardarlo completo para poder descifrar):
+```json
+{
+  "certificate_serial": "0x1a2b3c...",
+  "envelope": {
+    "alg":         "AES-256-GCM+RSA-OAEP-SHA256",
+    "filename":    "informe.pdf",
+    "wrapped_key": "<base64>",
+    "nonce":       "<base64>",
+    "ciphertext":  "<base64>"
+  }
+}
+
+```
+
+**Errores** `404` certificado inexistente · `409` revocado o expirado.
+
+### POST `/crypt/decrypt`
+
+Descifra un sobre híbrido con la clave privada del destinatario. Devuelve el archivo original como descarga binaria (GCM autentica el contenido: un sobre alterado o una clave incorrecta dan `400`).
+
+**Parámetros de entrada** `application/json`
+
+| Campo | Tipo | Requerido |
+|-------|------|-----------|
+| `envelope` | objeto (ver arriba) | ✓ |
+| `private_key` | string PEM | ✓ |
+
+**Respuesta exitosa** `200` — binario (`application/octet-stream`) con el nombre original en `Content-Disposition`.
+
+**Error** `400` — clave incorrecta, sobre corrupto o algoritmo no soportado.

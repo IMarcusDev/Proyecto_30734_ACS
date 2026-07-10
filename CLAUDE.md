@@ -25,13 +25,13 @@ CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto` and `bandit -r
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`), post-Sprint 3
+### Current state: FastAPI service (`services/crypto/`), post-Sprint 4
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 
-- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`, `/verify`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape. `/verify/{document_id}` is the **public verification portal** (no auth), alongside `/cert/ca` and `/cert/crl`.
+- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`, `/verify`, `/hash`, `/crypt`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape. `/verify/{document_id}` is the **public verification portal** (no auth), alongside `/cert/ca` and `/cert/crl`.
 - `src/schemas/` — Pydantic request/response models per domain.
-- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CaService` (simulated Root CA: generated once, private key encrypted on disk with `CA_KEY_PASSWORD`), `CertificateService` (X.509 **CA-signed** issuance, chain/validity checks), `SignatureService` (RSA-3072 PSS; `sign_digest`/`verify_digest` over prehashed SHA-256), `HashService` (SHA-256), `CryptService` (Fernet/AES, **not yet wired** — Sprint 4), `FileService` (path-traversal-safe), `DocumentService` (signs/verifies the document's SHA-256 digest).
+- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CaService` (simulated Root CA: generated once, private key encrypted on disk with `CA_KEY_PASSWORD`), `CertificateService` (X.509 **CA-signed** issuance, chain/validity checks), `SignatureService` (RSA-3072 PSS; `sign_digest`/`verify_digest` over prehashed SHA-256), `HashService` (SHA-256/512, wired at `/hash`), `CryptService` (hybrid AES-256-GCM + RSA-OAEP envelopes per ADR-005, wired at `/crypt` — encrypt *to* a certificate holder, decrypt with their private key), `FileService` (path-traversal-safe), `DocumentService` (signs/verifies the document's SHA-256 digest).
 - `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist, `CertificateRepository` for cert metadata + CRL, `DocumentRepository`).
 - `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. `AuditLog` gets wired in Sprint 5.
 - `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` table-creation entrypoint (imports all models).
