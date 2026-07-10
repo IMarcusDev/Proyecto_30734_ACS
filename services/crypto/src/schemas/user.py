@@ -12,6 +12,10 @@ class UserUpdateRequest(BaseModel):
   password: str | None = Field(default=None, min_length=8)
 
 
+class UserRoleUpdateRequest(BaseModel):
+  role: str = Field(pattern='^(firmante|admin)$')
+
+
 class UserResponse(BaseModel):
   id: int
   username: str

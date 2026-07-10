@@ -10,11 +10,12 @@ class JwtService:
   def __init__(self, secret_key: str):
     self.secret_key = secret_key
 
-  def _generate(self, user_id: int, token_type: str, hours: int) -> str:
+  def _generate(self, user_id: int, role: str, token_type: str, hours: int) -> str:
     now = datetime.now(timezone.utc)
 
     payload = {
       'sub': str(user_id),
+      'role': role,
       'type': token_type,
       'jti': str(uuid.uuid4()),
       'iat': now,
@@ -27,11 +28,11 @@ class JwtService:
       algorithm='HS256'
     )
 
-  def generate_token(self, user_id: int) -> str:
-    return self._generate(user_id, 'access', Env.JWT_EXPIRATION_HOURS)
+  def generate_token(self, user_id: int, role: str = 'firmante') -> str:
+    return self._generate(user_id, role, 'access', Env.JWT_EXPIRATION_HOURS)
 
-  def generate_refresh_token(self, user_id: int) -> str:
-    return self._generate(user_id, 'refresh', Env.JWT_REFRESH_EXPIRATION_HOURS)
+  def generate_refresh_token(self, user_id: int, role: str = 'firmante') -> str:
+    return self._generate(user_id, role, 'refresh', Env.JWT_REFRESH_EXPIRATION_HOURS)
 
   def verify_token(self, token: str, expected_type: str = 'access') -> dict:
     payload = jwt.decode(

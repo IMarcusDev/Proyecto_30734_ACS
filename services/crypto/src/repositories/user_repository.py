@@ -38,6 +38,17 @@ class UserRepository:
 
     return user
 
+  def update_role(self, user: User, role: str):
+    user.role = role
+
+    self.db.commit()
+    self.db.refresh(user)
+
+    return user
+
+  def list_all(self):
+    return self.db.query(User).order_by(User.id).all()
+
   def delete(self, user: User):
     self.db.delete(user)
     self.db.commit()

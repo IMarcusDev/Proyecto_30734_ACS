@@ -29,8 +29,8 @@ class AuthService:
       raise ValueError('Invalid credentials')
 
     return {
-      'access_token': self.jwt_serv.generate_token(user.id),
-      'refresh_token': self.jwt_serv.generate_refresh_token(user.id)
+      'access_token': self.jwt_serv.generate_token(user.id, user.role),
+      'refresh_token': self.jwt_serv.generate_refresh_token(user.id, user.role)
     }
 
   def refresh(self, refresh_token: str) -> dict:
@@ -39,14 +39,18 @@ class AuthService:
     if self.token_repo.is_revoked(payload['jti']):
       raise ValueError('Token revocado')
 
+    # El rol se relee de la BD: un cambio de rol invalida el claim anterior
+    user = self.user_repo.get_by_id(int(payload['sub']))
+
+    if user is None:
+      raise ValueError('Invalid credentials')
+
     # Rotación: el refresh usado queda revocado y se emite un par nuevo
     self._revoke_payload(payload)
 
-    user_id = int(payload['sub'])
-
     return {
-      'access_token': self.jwt_serv.generate_token(user_id),
-      'refresh_token': self.jwt_serv.generate_refresh_token(user_id)
+      'access_token': self.jwt_serv.generate_token(user.id, user.role),
+      'refresh_token': self.jwt_serv.generate_refresh_token(user.id, user.role)
     }
 
   def logout(self, payload: dict) -> None:
