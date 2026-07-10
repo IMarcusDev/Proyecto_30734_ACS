@@ -14,26 +14,31 @@ All crypto-service work happens in `services/crypto/`:
 cd services/crypto
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-cp example.env .env        # then edit DB credentials, JWT_SECRET, storage dirs
+cp example.env .env        # then edit DB credentials, JWT_SECRET (min 32 chars), storage dirs
 python -m src.db           # create tables (PostgreSQL DB itself must already exist)
-FLASK_DEBUG=1 python main.py   # run Flask dev server
+python main.py             # run FastAPI dev server (uvicorn, reload, port 8000)
 ```
+
+Note: the samba mount does not support symlinks — create the venv outside the repo (e.g. in the session scratchpad) if `python -m venv venv` fails with `Operation not supported`.
 
 CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto` and `bandit -r services/crypto` on every push/PR — both must stay clean. There are **no tests yet** (pytest is planned for Sprint 8, see `docs/Sprints.md`). `frontend/`, `gateway/`, `infra/` and `security/` are placeholders being filled sprint by sprint.
 
 ## Architecture
 
-### Current state: Flask monolith prototype (`services/crypto/`)
+### Current state: FastAPI service (`services/crypto/`), post-Sprint 1
 
-Layered structure, wired together in `main.py` (registers four blueprints):
+Layered structure, wired together in `main.py` (includes four APIRouters):
 
-- `src/routes/` — Flask blueprints (`/auth`, `/users`, `/cert`, `/document`). Routes create a `SessionLocal()` per request and instantiate services directly (no DI container).
-- `src/services/` — business/crypto logic, one class per concern: `AuthService`, `JwtService`, `PasswordService` (bcrypt), `UserService`, `CertificateService` (X.509, currently **self-signed**), `SignatureService` (RSA-3072 PSS), `HashService` (SHA-256), `CryptService` (Fernet/AES), `FileService`, `DocumentService`. `HashService` and `CryptService` are **not yet wired to any route**.
-- `src/repositories/` — SQLAlchemy data access (`UserRepository`). Only `User` is persisted in the DB.
-- `src/models/` — SQLAlchemy models (`User` only so far).
-- `src/db/` — engine/session (`conn.py`), declarative base, and `python -m src.db` table-creation entrypoint.
-- `src/security/decorators.py` — `@jwt_required` decorator; puts the JWT payload on `g.user`.
-- `src/config/dotenv.py` — `Env` class; required env vars fail at import time.
+- `src/routes/` — FastAPI routers (`/auth`, `/users`, `/cert`, `/document`). DB session comes from `Depends(get_db)`; services are instantiated per-request via small `build_*` helpers (no DI container). Errors follow FastAPI's `{"detail": ...}` shape.
+- `src/schemas/` — Pydantic request/response models per domain.
+- `src/services/` — business/crypto logic, one class per concern: `AuthService` (login + refresh rotation + logout), `JwtService` (access/refresh tokens with `jti`/`type` claims), `PasswordService` (bcrypt), `UserService` (full CRUD), `CertificateService` (X.509, currently **self-signed**), `SignatureService` (RSA-3072 PSS), `HashService` (SHA-256), `CryptService` (Fernet/AES), `FileService` (path-traversal-safe), `DocumentService`. `HashService` and `CryptService` are **not yet wired to any route**.
+- `src/repositories/` — SQLAlchemy data access (`UserRepository`, `TokenRepository` for the JWT denylist).
+- `src/models/` — SQLAlchemy models: `User` (with `role`), `Certificate`, `Document`, `AuditLog`, `Revocation`, `RevokedToken`. Only `User` and `RevokedToken` are written by routes so far; the rest get wired in Sprints 2–3.
+- `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` table-creation entrypoint (imports all models).
+- `src/security/dependencies.py` — `get_current_user` dependency (HTTPBearer): verifies the JWT and rejects denylisted `jti`s.
+- `src/config/dotenv.py` — `Env` class; required env vars fail at import time; `JWT_SECRET` shorter than 32 chars is rejected.
+
+Users can only update/delete **their own account** until RBAC lands (Sprint 5). User registration (`POST /users/`) is public.
 
 Certificates and documents are stored on the **filesystem** (`storage/certificates/*.pem` named by serial, `storage/documents/`), not in the DB. Signing produces a detached `.sig` file next to the document. Private keys are returned to the client once and never persisted server-side.
 

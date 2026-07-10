@@ -1,19 +1,24 @@
-import os
+from fastapi import FastAPI
 
-from flask import Flask
+from src.routes.auth_route import router as auth_router
+from src.routes.certificate_route import router as cert_router
+from src.routes.document_route import router as document_router
+from src.routes.user_route import router as user_router
 
-from src.routes.auth_route import auth_bp
-from src.routes.user_route import user_bp
-from src.routes.document_route import document_bp
-from src.routes.certificate_route import cert_bp
-
-app = Flask(__name__)
+app = FastAPI(
+  title='Servicio Criptográfico',
+  description='Núcleo de firma digital, certificados X.509 y validación criptográfica',
+  version='0.2.0'
+)
 
 # Routes
-app.register_blueprint(auth_bp)
-app.register_blueprint(user_bp)
-app.register_blueprint(document_bp)
-app.register_blueprint(cert_bp)
+app.include_router(auth_router)
+app.include_router(user_router)
+app.include_router(document_router)
+app.include_router(cert_router)
+
 
 if __name__ == '__main__':
-  app.run(debug=os.getenv('FLASK_DEBUG') == '1')
+  import uvicorn
+
+  uvicorn.run('main:app', host='127.0.0.1', port=8000, reload=True)

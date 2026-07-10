@@ -1,118 +1,100 @@
-from flask import Blueprint, jsonify, request, send_file
+import os
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from src.config.dotenv import Env
-from src.security.decorators import jwt_required
+from src.schemas.document import DocumentSignRequest, DocumentSignResponse
+from src.security.dependencies import get_current_user
 from src.services.document_service import DocumentService
 from src.services.file_service import FileService
 from src.services.signature_service import SignatureService
 
-route_name = '/document'
+router = APIRouter(prefix='/document', tags=['documents'])
+
 doc_path = Env.DOCUMENTS_DIR
 
-document_bp = Blueprint('document', __name__, url_prefix=route_name)
 
-
-# POST /document/upload
-@document_bp.route("/upload", methods=['POST'])
-@jwt_required
-def upload_document():
-  if 'file' not in request.files:
-    return jsonify({"error": "No se encontró ningún archivo en la petición"}), 400
-
-  file = request.files['file']
-
-  if file.filename == '':
-    return jsonify({"error": "El nombre del archivo está vacío"}), 400
+@router.post('/upload', status_code=201)
+def upload_document(file: UploadFile, user: dict = Depends(get_current_user)):
+  if not file.filename:
+    raise HTTPException(status_code=400, detail='El nombre del archivo está vacío')
 
   try:
     file_service = FileService()
 
     file_path = file_service.save_file(file, doc_path)
 
-    return jsonify({
-      "file_path": file_path,
-      "filename": file.filename,
-    }), 201
+    return {
+      'file_path': file_path,
+      'filename': file.filename,
+    }
 
   except ValueError as e:
-    return jsonify({"error": str(e)}), 400
-
-  except Exception as e:
-    return jsonify({"error": str(e)}), 500
+    raise HTTPException(status_code=400, detail=str(e))
 
 
-# POST /document/<file_name>/sign
-@document_bp.route("/<string:file_name>/sign", methods=['POST'])
-@jwt_required
-def sign_document(file_name: str):
-  data = request.get_json()
-  private_key_pem = data.get('private_key')
-
-  if not private_key_pem:
-    return jsonify({"error": "private_key es requerido"}), 400
-
+@router.post('/{file_name}/sign', response_model=DocumentSignResponse)
+def sign_document(
+  file_name: str,
+  body: DocumentSignRequest,
+  user: dict = Depends(get_current_user)
+):
   try:
-    file_service      = FileService()
+    file_service = FileService()
     signature_service = SignatureService()
-    document_service  = DocumentService(file_service, signature_service)
+    document_service = DocumentService(file_service, signature_service)
 
-    private_key = signature_service.load_private_key_from_pem(private_key_pem)
-    result      = document_service.sign_document(file_name, private_key)
+    private_key = signature_service.load_private_key_from_pem(body.private_key)
 
-    return jsonify(result), 200
+    return document_service.sign_document(file_name, private_key)
 
   except FileNotFoundError as e:
-    return jsonify({"error": str(e)}), 404
+    raise HTTPException(status_code=404, detail=str(e))
 
   except ValueError as e:
-    return jsonify({"error": str(e)}), 400
-
-  except Exception as e:
-    return jsonify({"error": str(e)}), 500
+    raise HTTPException(status_code=400, detail=str(e))
 
 
-# GET /document/<file_path>
-@document_bp.route("/<path:file_path>", methods=['GET'])
-@jwt_required
-def get_document(file_path: str):
-  import os
-
+@router.get('/{file_path:path}')
+def get_document(
+  file_path: str,
+  meta: bool = False,
+  user: dict = Depends(get_current_user)
+):
   try:
     file_service = FileService()
     content = file_service.read_file(file_path, doc_path)
 
-    if request.args.get('meta'):
-      return jsonify({
-        "file_path": file_path,
-        "filename": os.path.basename(file_path),
-        "size_bytes": len(content),
-      }), 200
+    if meta:
+      return {
+        'file_path': file_path,
+        'filename': os.path.basename(file_path),
+        'size_bytes': len(content),
+      }
 
-    return send_file(
+    return FileResponse(
       file_service.join_path(file_path, doc_path),
-      as_attachment=True,
-      download_name=os.path.basename(file_path),
+      filename=os.path.basename(file_path),
     )
 
   except FileNotFoundError as e:
-    return jsonify({"error": str(e)}), 404
+    raise HTTPException(status_code=404, detail=str(e))
 
-  except Exception as e:
-    return jsonify({"error": str(e)}), 500
+  except ValueError as e:
+    raise HTTPException(status_code=400, detail=str(e))
 
 
-# DELETE /document/<file_path>
-@document_bp.route("/<path:file_path>", methods=['DELETE'])
-@jwt_required
-def delete_document(file_path: str):
+@router.delete('/{file_path:path}')
+def delete_document(file_path: str, user: dict = Depends(get_current_user)):
   try:
     file_service = FileService()
     file_service.delete_file(file_path, doc_path)
 
-    return jsonify({"message": "Documento eliminado correctamente"}), 200
+    return {'message': 'Documento eliminado correctamente'}
 
   except FileNotFoundError as e:
-    return jsonify({"error": str(e)}), 404
+    raise HTTPException(status_code=404, detail=str(e))
 
-  except Exception as e:
-    return jsonify({"error": str(e)}), 500
+  except ValueError as e:
+    raise HTTPException(status_code=400, detail=str(e))

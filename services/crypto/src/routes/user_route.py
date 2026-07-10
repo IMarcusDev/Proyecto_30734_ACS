@@ -1,72 +1,92 @@
-from flask import Blueprint, jsonify, request
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from src.security.decorators import jwt_required
-from src.db.conn import SessionLocal
+from src.db.conn import get_db
 from src.repositories.user_repository import UserRepository
-from src.services.user_service import UserService
+from src.schemas.user import UserCreateRequest, UserResponse, UserUpdateRequest
+from src.security.dependencies import get_current_user
 from src.services.password_service import PasswordService
+from src.services.user_service import UserService
+
+router = APIRouter(prefix='/users', tags=['users'])
 
 
-route_name = '/users'
+def build_user_service(db: Session) -> UserService:
+  return UserService(UserRepository(db), PasswordService())
 
-user_bp = Blueprint('users', __name__, url_prefix=route_name)
+
+def ensure_own_account(user: dict, user_id: int):
+  # Hasta implementar RBAC (Sprint 5), cada usuario solo gestiona su cuenta
+  if int(user['sub']) != user_id:
+    raise HTTPException(
+      status_code=403,
+      detail='No puede modificar una cuenta ajena'
+    )
 
 
-# GET
-@user_bp.route("/<int:user_id>", methods=['GET'])
-@jwt_required
-def get_user(user_id: int):
-  db = SessionLocal()
-
+# Registro público
+@router.post('/', response_model=UserResponse, status_code=201)
+def create_user(body: UserCreateRequest, db: Session = Depends(get_db)):
   try:
-    repository = UserRepository(db)
-    password_service = PasswordService()
+    user = build_user_service(db).create_user(body.username, body.password, body.name)
 
-    user_service = UserService(repository, password_service)
-
-    user = user_service.get_user_by_id(user_id)
-
-    if user is None:
-      return jsonify({
-        'error': f'No se ha encontrado el usuario de id {user_id}'
-      })
-
-    return jsonify(user.to_dict()), 200
+    return user.to_dict()
 
   except ValueError as e:
-    return jsonify({
-      "error": str(e)
-    }), 401
-
-  finally:
-    db.close()
+    raise HTTPException(status_code=409, detail=str(e))
 
 
-# POST
-@user_bp.route("/", methods=['POST'])
-@jwt_required
-def create_user():
-  db = SessionLocal()
-  data = request.get_json()
+@router.get('/{user_id}', response_model=UserResponse)
+def get_user(
+  user_id: int,
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
+  found = build_user_service(db).get_user_by_id(user_id)
 
-  name = data.get('name')
-  username = data.get('username')
-  password = data.get('password')
+  if found is None:
+    raise HTTPException(
+      status_code=404,
+      detail=f'No se ha encontrado el usuario de id {user_id}'
+    )
+
+  return found.to_dict()
+
+
+@router.put('/{user_id}', response_model=UserResponse)
+def update_user(
+  user_id: int,
+  body: UserUpdateRequest,
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
+  ensure_own_account(user, user_id)
 
   try:
-    repository = UserRepository(db)
-    password_service = PasswordService()
+    updated = build_user_service(db).update_user(
+      user_id,
+      name=body.name,
+      password=body.password
+    )
 
-    user_service = UserService(repository, password_service)
+    return updated.to_dict()
 
-    user = user_service.create_user(username, password, name)
+  except LookupError as e:
+    raise HTTPException(status_code=404, detail=str(e))
 
-    return jsonify(user.to_dict()), 201
 
-  except ValueError as e:
-    return jsonify({
-      "error": str(e)
-    }), 401
+@router.delete('/{user_id}')
+def delete_user(
+  user_id: int,
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
+  ensure_own_account(user, user_id)
 
-  finally:
-    db.close()
+  try:
+    build_user_service(db).delete_user(user_id)
+
+    return {'message': 'Usuario eliminado correctamente'}
+
+  except LookupError as e:
+    raise HTTPException(status_code=404, detail=str(e))

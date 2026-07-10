@@ -1,44 +1,51 @@
-from flask import Blueprint, jsonify, request
-
-from src.db.conn import SessionLocal
-from src.repositories.user_repository import UserRepository
-from src.services.auth_service import AuthService
-from src.services.password_service import PasswordService
-from src.services.jwt_service import JwtService
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from src.config.dotenv import Env
+from src.db.conn import get_db
+from src.repositories.token_repository import TokenRepository
+from src.repositories.user_repository import UserRepository
+from src.schemas.auth import LoginRequest, RefreshRequest, TokenPairResponse
+from src.security.dependencies import get_current_user
+from src.services.auth_service import AuthService
+from src.services.jwt_service import JwtService
+from src.services.password_service import PasswordService
 
-route_name = '/auth'
-
-auth_bp = Blueprint('auth', __name__, url_prefix=route_name)
+router = APIRouter(prefix='/auth', tags=['auth'])
 
 
-# POST
-@auth_bp.route("/", methods=['POST'])
-def login():
-  db = SessionLocal()
-  data = request.get_json()
+def build_auth_service(db: Session) -> AuthService:
+  return AuthService(
+    UserRepository(db),
+    PasswordService(),
+    JwtService(Env.JWT_SECRET),
+    TokenRepository(db)
+  )
 
-  username = data.get('username')
-  password = data.get('password')
 
+@router.post('/', response_model=TokenPairResponse)
+def login(body: LoginRequest, db: Session = Depends(get_db)):
   try:
-    repository = UserRepository(db)
-    password_service = PasswordService()
-    jwt_service = JwtService(Env.JWT_SECRET)
-
-    auth_service = AuthService(repository, password_service, jwt_service)
-
-    token = auth_service.login(username, password)
-
-    return jsonify({
-      "access_token": token
-      }), 200
+    return build_auth_service(db).login(body.username, body.password)
 
   except ValueError as e:
-    return jsonify({
-      "error": str(e)
-    }), 401
+    raise HTTPException(status_code=401, detail=str(e))
 
-  finally:
-    db.close()
+
+@router.post('/refresh', response_model=TokenPairResponse)
+def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
+  try:
+    return build_auth_service(db).refresh(body.refresh_token)
+
+  except Exception as e:
+    raise HTTPException(status_code=401, detail=str(e))
+
+
+@router.post('/logout')
+def logout(
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
+  build_auth_service(db).logout(user)
+
+  return {'message': 'Sesión cerrada correctamente'}

@@ -1,4 +1,4 @@
-# Ejecución de Backend
+# Ejecución del Servicio Criptográfico
 
 ## Entorno Virtual
 
@@ -7,6 +7,7 @@ Es por ello que se prefiere utilizar un entorno virtual:
 
 ```sh
 python -m venv venv
+source venv/bin/activate
 
 ```
 
@@ -19,8 +20,6 @@ pip install -r requirements.txt
 
 ## Variables de Entorno
 
-Aunque únicamente se utiliza una base de datos para el registro de usuarios, se deben configurar algunas variables para que esta pueda funcionar, además de ciertas carpetas para el almacenamiento de los certificados, documentos y firmas.
-
 Revisar el [archivo de ejemplo](./example.env) y modificarlo para su uso:
 
 ```sh
@@ -28,7 +27,10 @@ cp example.env .env
 
 ```
 
-Modificar en el [nuevo archivo de entorno](./.env)
+Notas:
+
+- `JWT_SECRET` debe tener **mínimo 32 caracteres** (el servicio no arranca con un secreto más corto). Generar con `openssl rand -hex 32`.
+- `JWT_EXPIRATION_HOURS` controla la vida del access token y `JWT_REFRESH_EXPIRATION_HOURS` la del refresh token.
 
 ## Creación de Base de Datos
 
@@ -40,29 +42,38 @@ DB_USER=postgres
 
 ```
 
-Si la base de datos ya está generada sin tablas, se ejecuta el script de creación de tablas:
+Si la base de datos ya está generada sin tablas, se ejecuta el script de creación de tablas (usuarios, certificados, documentos, auditoría, revocaciones y tokens revocados):
 
 ```sh
 python -m src.db
 
 ```
 
-## Ejecución de Backend
-
-Para poder ejecutar el backend, únicamente se inicia como si fuese cualquier otro script de Python:
+## Ejecución del Servicio
 
 ```sh
 python main.py
 
 ```
 
+O directamente con uvicorn:
+
+```sh
+uvicorn main:app --reload
+
+```
+
+La documentación interactiva (Swagger UI) queda disponible en `http://localhost:8000/docs`.
+
 # Endpoints
+
+> **Formato de errores:** todos los errores devuelven `{"detail": "<mensaje>"}` (convención FastAPI). Los cuerpos inválidos (campos faltantes, contraseña corta, etc.) devuelven `422` con el detalle de validación de Pydantic.
 
 ## AUTH
 
 ### POST `/auth/`
 
-Autentica un usuario y devuelve un token JWT.
+Autentica un usuario y devuelve un par de tokens JWT (access + refresh).
 
 **Parámetros de entrada** `application/json`
 
@@ -74,7 +85,8 @@ Autentica un usuario y devuelve un token JWT.
 **Respuesta exitosa** `200`
 ```json
 {
-  "access_token": "<jwt>"
+  "access_token": "<jwt>",
+  "refresh_token": "<jwt>"
 }
 
 ```
@@ -82,29 +94,88 @@ Autentica un usuario y devuelve un token JWT.
 **Error** `401`
 ```json
 {
-  "error": "Invalid credentials"
+  "detail": "Invalid credentials"
+}
+
+```
+
+### POST `/auth/refresh`
+
+Canjea un refresh token por un par de tokens nuevo. El refresh usado queda **revocado** (rotación): reutilizarlo devuelve `401`.
+
+**Parámetros de entrada** `application/json`
+
+| Campo | Tipo | Requerido |
+|-------|------|-----------|
+| `refresh_token` | string | ✓ |
+
+**Respuesta exitosa** `200`
+```json
+{
+  "access_token": "<jwt>",
+  "refresh_token": "<jwt>"
+}
+
+```
+
+**Error** `401` — token inválido, expirado, revocado o de tipo incorrecto.
+
+### POST `/auth/logout`
+
+Revoca el access token con el que se llama (denylist por `jti` en base de datos). Requiere `Authorization: Bearer <token>`.
+
+**Respuesta exitosa** `200`
+```json
+{
+  "message": "Sesión cerrada correctamente"
 }
 
 ```
 
 ## USERS
 
+### POST `/users/`
+
+Crea un nuevo usuario (**registro público**, no requiere token).
+
+**Parámetros de entrada** `application/json`
+
+| Campo | Tipo | Requerido | Restricción |
+|-------|------|-----------|-------------|
+| `name` | string | ✓ | 1–30 caracteres |
+| `username` | string | ✓ | 3–100 caracteres, único |
+| `password` | string | ✓ | mínimo 8 caracteres |
+
+**Respuesta exitosa** `201`
+```json
+{
+  "id": 1,
+  "username": "jdoe",
+  "name": "John Doe",
+  "role": "firmante"
+}
+
+```
+
+**Error** `409`
+```json
+{
+  "detail": "Username already exists"
+}
+
+```
+
 ### GET `/users/<user_id>`
 
-Obtiene los datos de un usuario por su ID.
-
-**Parámetros de entrada**
-
-| Campo | Tipo | Ubicación |
-|-------|------|-----------|
-| `user_id` | integer | path |
+Obtiene los datos de un usuario por su ID. Requiere `Authorization: Bearer <token>`.
 
 **Respuesta exitosa** `200`
 ```json
 {
   "id": 1,
   "username": "jdoe",
-  "name": "John Doe"
+  "name": "John Doe",
+  "role": "firmante"
 }
 
 ```
@@ -112,38 +183,39 @@ Obtiene los datos de un usuario por su ID.
 **Error** `404`
 ```json
 {
-  "error": "No se ha encontrado el usuario de id 1"
+  "detail": "No se ha encontrado el usuario de id 1"
 }
+
 ```
 
-### POST `/users/`
+### PUT `/users/<user_id>`
 
-Crea un nuevo usuario.
+Actualiza el nombre y/o la contraseña. Requiere token y solo permite modificar **la propia cuenta** (RBAC completo llega en el Sprint 5).
 
 **Parámetros de entrada** `application/json`
 
 | Campo | Tipo | Requerido |
 |-------|------|-----------|
-| `name` | string | ✓ |
-| `username` | string | ✓ |
-| `password` | string | ✓ |
+| `name` | string | |
+| `password` | string (min 8) | |
 
-**Respuesta exitosa** `201`
+**Respuesta exitosa** `200` — usuario actualizado (mismo formato que GET).
+
+**Errores** `403` cuenta ajena · `404` usuario inexistente.
+
+### DELETE `/users/<user_id>`
+
+Elimina la cuenta. Requiere token y solo permite eliminar **la propia cuenta**.
+
+**Respuesta exitosa** `200`
 ```json
 {
-  "id": 1,
-  "username": "jdoe",
-  "name": "John Doe"
+  "message": "Usuario eliminado correctamente"
 }
 
 ```
 
-**Error** `401`
-```json
-{
-  "error": "Username already exists"
-}
-```
+**Errores** `403` cuenta ajena · `404` usuario inexistente.
 
 ## CERT
 
@@ -151,7 +223,7 @@ Crea un nuevo usuario.
 
 ### POST `/cert/`
 
-Genera un par de claves RSA, emite un certificado X.509 autofirmado y devuelve la clave privada al cliente. El servidor guarda únicamente el certificado.
+Genera un par de claves RSA, emite un certificado X.509 autofirmado y devuelve la clave privada al cliente. El servidor guarda únicamente el certificado. *(La emisión firmada por la CA simulada llega en el Sprint 2.)*
 
 **Parámetros de entrada** `application/json`
 
@@ -159,7 +231,7 @@ Genera un par de claves RSA, emite un certificado X.509 autofirmado y devuelve l
 |-------|------|-----------|---------|
 | `common_name` | string | ✓ | — |
 | `organization` | string | ✓ | — |
-| `country` | string | | `"EC"` |
+| `country` | string (2 letras) | | `"EC"` |
 
 **Respuesta exitosa** `201`
 ```json
@@ -171,23 +243,9 @@ Genera un par de claves RSA, emite un certificado X.509 autofirmado y devuelve l
 
 ```
 
-**Error** `400`
-```json
-{
-  "error": "common_name y organization son requeridos"
-}
-
-```
-
 ### GET `/cert/<serial>`
 
-Consulta los metadatos de un certificado almacenado por su número de serie.
-
-**Parámetros de entrada**
-
-| Campo | Tipo | Ubicación |
-|-------|------|-----------|
-| `serial` | string hex | path |
+Consulta los metadatos de un certificado almacenado por su número de serie (hexadecimal).
 
 **Respuesta exitosa** `200`
 ```json
@@ -204,20 +262,14 @@ Consulta los metadatos de un certificado almacenado por su número de serie.
 **Error** `404`
 ```json
 {
-  "error": "No se encontró el certificado con serial 0x1a2b3c..."
+  "detail": "No se encontró el certificado con serial 0x1a2b3c..."
 }
 
 ```
 
 ### DELETE `/cert/<serial>`
 
-Revoca (elimina) un certificado del servidor.
-
-**Parámetros de entrada**
-
-| Campo | Tipo | Ubicación |
-|-------|------|-----------|
-| `serial` | string hex | path |
+Revoca (elimina) un certificado del servidor. *(El registro de revocación con CRL llega en el Sprint 2.)*
 
 **Respuesta exitosa** `200`
 ```json
@@ -227,13 +279,7 @@ Revoca (elimina) un certificado del servidor.
 
 ```
 
-**Error** `404`
-```json
-{
-  "error": "No se encontró el certificado con serial 0x1a2b3c..."
-}
-
-```
+**Error** `404` — certificado inexistente.
 
 ## DOCUMENT
 
@@ -253,22 +299,14 @@ Sube un documento PDF al servidor.
 ```json
 {
   "filename":  "contrato.pdf",
-  "file_path": "storage/documents/contrato.pdf"
-}
-
-```
-
-**Error** `400`
-```json
-{
-  "error": "No se encontró ningún archivo en la petición"
+  "file_path": "/ruta/storage/documents/contrato.pdf"
 }
 
 ```
 
 ### POST `/document/<file_name>/sign`
 
-Firma digitalmente un documento ya subido usando una clave privada RSA. Genera un archivo `.sig` junto al documento original sin modificarlo.
+Firma digitalmente un documento ya subido usando una clave privada RSA (RSA-PSS/SHA-256). Genera un archivo `.sig` junto al documento original sin modificarlo.
 
 **Parámetros de entrada**
 
@@ -280,8 +318,8 @@ Firma digitalmente un documento ya subido usando una clave privada RSA. Genera u
 **Respuesta exitosa** `200`
 ```json
 {
-  "file_path": "storage/documents/contrato.pdf",
-  "sig_path":  "storage/documents/contrato.sig",
+  "file_path": "/ruta/storage/documents/contrato.pdf",
+  "sig_path":  "/ruta/storage/documents/contrato.sig",
   "signature": "b4881f17391bff..."
 }
 
@@ -290,51 +328,39 @@ Firma digitalmente un documento ya subido usando una clave privada RSA. Genera u
 **Error** `404`
 ```json
 {
-  "error": "File not found: contrato.pdf"
+  "detail": "File not found: contrato.pdf"
 }
 
 ```
 
 ### GET `/document/<file_name>`
 
-Descarga un documento o consulta sus metadatos.
+Descarga un documento o consulta sus metadatos. `file_name` incluye la extensión (ej. `contrato.pdf`). Los nombres con `../` (path traversal) se rechazan con `400`.
 
 **Parámetros de entrada**
 
 | Campo | Tipo | Ubicación |
 |-------|------|-----------|
-| `file_name` | string (sin extensión) | path |
-| `meta` | cualquier valor | query param (opcional) |
+| `file_name` | string (con extensión) | path |
+| `meta` | boolean | query param (opcional) |
 
 **Respuesta exitosa** `200` — sin `?meta`: descarga el archivo binario.
 
-**Respuesta exitosa** `200` — con `?meta`:
+**Respuesta exitosa** `200` — con `?meta=1`:
 ```json
 {
-  "file_name":  "contrato",
-  "file_path":  "storage/documents/contrato.pdf",
+  "file_path":  "contrato.pdf",
+  "filename":   "contrato.pdf",
   "size_bytes": 115854
 }
 
 ```
 
-**Error** `404`
-```json
-{
-  "error": "File not found: contrato.pdf"
-}
-
-```
+**Error** `404` — documento inexistente.
 
 ### DELETE `/document/<file_name>`
 
-Elimina un documento y su firma del servidor.
-
-**Parámetros de entrada**
-
-| Campo | Tipo | Ubicación |
-|-------|------|-----------|
-| `file_name` | string (sin extensión) | path |
+Elimina un documento del servidor (`file_name` con extensión; la firma `.sig` se elimina por separado).
 
 **Respuesta exitosa** `200`
 ```json
@@ -344,10 +370,4 @@ Elimina un documento y su firma del servidor.
 
 ```
 
-**Error** `404`
-```json
-{
-  "error": "File not found: contrato.pdf"
-}
-
-```
+**Error** `404` — documento inexistente.

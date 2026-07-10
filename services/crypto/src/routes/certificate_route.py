@@ -1,33 +1,23 @@
-from flask import Blueprint, jsonify, request
+from cryptography.hazmat.primitives import serialization
+from fastapi import APIRouter, Depends, HTTPException
 
-from src.config.dotenv import Env
-from src.security.decorators import jwt_required
-from src.db.conn import SessionLocal
+from src.schemas.certificate import (
+  CertificateInfoResponse,
+  CertificateIssueRequest,
+  CertificateIssueResponse,
+)
+from src.security.dependencies import get_current_user
 from src.services.certificate_service import CertificateService
 from src.services.signature_service import SignatureService
 
-from cryptography.hazmat.primitives import serialization
-
-route_name = '/cert'
-cert_path = Env.CERTS_DIR
-
-cert_bp = Blueprint('cert', __name__, url_prefix=route_name)
+router = APIRouter(prefix='/cert', tags=['certificates'])
 
 
-# POST
-@cert_bp.route("/", methods=['POST'])
-@jwt_required
-def issue_certificate():
-  db = SessionLocal()
-  data = request.get_json()
-
-  common_name = data.get('common_name')
-  organization = data.get('organization')
-  country = data.get('country', 'EC')
-
-  if not common_name or not organization:
-    return jsonify({"error": "common_name y organization son requeridos"}), 400
-
+@router.post('/', response_model=CertificateIssueResponse, status_code=201)
+def issue_certificate(
+  body: CertificateIssueRequest,
+  user: dict = Depends(get_current_user)
+):
   try:
     signature_service = SignatureService()
     certificate_service = CertificateService(signature_service)
@@ -36,85 +26,72 @@ def issue_certificate():
 
     certificate = certificate_service.create_self_signed_certificate(
       private_key=private_key,
-      common_name=common_name,
-      organization=organization,
-      country=country,
+      common_name=body.common_name,
+      organization=body.organization,
+      country=body.country,
     )
 
     certificate_service.save_certificate(certificate)
 
     cert_pem = certificate.public_bytes(serialization.Encoding.PEM).decode()
 
+    # La clave privada se entrega una única vez y no se persiste en el servidor
     private_key_pem = private_key.private_bytes(
       encoding=serialization.Encoding.PEM,
       format=serialization.PrivateFormat.PKCS8,
       encryption_algorithm=serialization.NoEncryption()
     ).decode()
 
-    return jsonify({
-      "certificate": cert_pem,
-      "private_key": private_key_pem,
-      "serial_number": hex(certificate.serial_number),
-    }), 201
+    return {
+      'certificate': cert_pem,
+      'private_key': private_key_pem,
+      'serial_number': hex(certificate.serial_number),
+    }
 
   except ValueError as e:
-    return jsonify({"error": str(e)}), 400
-
-  finally:
-    db.close()
+    raise HTTPException(status_code=400, detail=str(e))
 
 
-# GET
-@cert_bp.route("/<string:serial>", methods=['GET'])
-@jwt_required
-def get_certificate(serial: str):
-  db = SessionLocal()
-
+@router.get('/{serial}', response_model=CertificateInfoResponse)
+def get_certificate(serial: str, user: dict = Depends(get_current_user)):
   try:
-    signature_service = SignatureService()
-    certificate_service = CertificateService(signature_service)
+    certificate_service = CertificateService(SignatureService())
 
     # Certificado se busca en el almacén persistente por su serial
     certificate = certificate_service.load_certificate(serial)
 
-    subject = certificate.subject.rfc4514_string()
-    valid_from = certificate.not_valid_before_utc.isoformat()
-    valid_until = certificate.not_valid_after_utc.isoformat()
-    is_valid = certificate_service.validate_certificate(certificate)
-
-    return jsonify({
-      "serial_number": hex(certificate.serial_number),
-      "subject": subject,
-      "valid_from": valid_from,
-      "valid_until": valid_until,
-      "is_valid": is_valid,
-    }), 200
+    return {
+      'serial_number': hex(certificate.serial_number),
+      'subject': certificate.subject.rfc4514_string(),
+      'valid_from': certificate.not_valid_before_utc.isoformat(),
+      'valid_until': certificate.not_valid_after_utc.isoformat(),
+      'is_valid': certificate_service.validate_certificate(certificate),
+    }
 
   except FileNotFoundError:
-    return jsonify({"error": f"No se encontró el certificado con serial {serial}"}), 404
+    raise HTTPException(
+      status_code=404,
+      detail=f'No se encontró el certificado con serial {serial}'
+    )
 
   except Exception as e:
-    return jsonify({"error": str(e)}), 400
-
-  finally:
-    db.close()
+    raise HTTPException(status_code=400, detail=str(e))
 
 
-# DELETE
-@cert_bp.route("/<string:serial>", methods=['DELETE'])
-@jwt_required
-def revoke_certificate(serial: str):
-  import os
-
-  path = f"{cert_path}/{int(serial, 16)}.pem"
-
+@router.delete('/{serial}')
+def revoke_certificate(serial: str, user: dict = Depends(get_current_user)):
   try:
-    if not os.path.exists(path):
-      return jsonify({"error": f"No se encontró el certificado con serial {serial}"}), 404
+    certificate_service = CertificateService(SignatureService())
 
-    os.remove(path)
+    certificate_service.delete_certificate(serial)
 
-    return jsonify({"message": "Certificado revocado correctamente"}), 200
+    return {'message': 'Certificado revocado correctamente'}
+
+  except FileNotFoundError:
+    raise HTTPException(
+      status_code=404,
+      detail=f'No se encontró el certificado con serial {serial}'
+    )
 
   except Exception as e:
-    return jsonify({"error": str(e)}), 400
+    raise HTTPException(status_code=400, detail=str(e))
