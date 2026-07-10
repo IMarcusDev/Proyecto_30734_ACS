@@ -43,6 +43,10 @@ class Env:
   DOCUMENTS_DIR = os.getenv('DOCUMENTS_DIR', 'documents')
   CERTS_DIR = os.getenv('CERTS_DIR', 'certs')
 
+  # Zero Trust (RS-14): si se define, toda petición debe traer X-Service-Token.
+  # Vacío = servicio expuesto directamente (desarrollo sin gateway).
+  SERVICE_TOKEN = os.getenv('SERVICE_TOKEN', '')
+
   # CA simulada: la clave privada se cifra en disco (simulación de HSM)
   CA_DIR = os.getenv('CA_DIR', './storage/ca')
   CA_KEY_PASSWORD = required_secret('CA_KEY_PASSWORD', 16)

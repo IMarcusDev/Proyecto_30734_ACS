@@ -1,8 +1,11 @@
+import hmac
 import time
 from collections import defaultdict, deque
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+
+from src.config.dotenv import Env
 
 from src.routes.audit_route import router as audit_router
 from src.routes.auth_route import router as auth_router
@@ -47,6 +50,18 @@ _rate_buckets: dict[str, deque] = defaultdict(deque)
 
 @app.middleware('http')
 async def security_middleware(request, call_next):
+  # Zero Trust (RS-14): con SERVICE_TOKEN definido, solo se aceptan peticiones
+  # autenticadas del gateway; nadie confía por estar en la misma red.
+  if Env.SERVICE_TOKEN:
+    provided = request.headers.get('x-service-token', '')
+
+    if not hmac.compare_digest(provided, Env.SERVICE_TOKEN):
+      return JSONResponse(
+        status_code=403,
+        content={'detail': 'Service token inválido'},
+        headers=SECURITY_HEADERS
+      )
+
   if request.url.path.startswith('/auth'):
     ip = request.client.host if request.client else 'unknown'
     now = time.monotonic()

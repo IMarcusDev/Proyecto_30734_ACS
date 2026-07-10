@@ -21,11 +21,13 @@ python main.py             # run FastAPI dev server (uvicorn, reload, port 8000)
 
 Note: the samba mount does not support symlinks — create the venv outside the repo (e.g. in the session scratchpad) if `python -m venv venv` fails with `Operation not supported`.
 
-CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto` and `bandit -r services/crypto` on every push/PR — both must stay clean. There are **no tests yet** (pytest is planned for Sprint 8, see `docs/Sprints.md`). `frontend/`, `gateway/`, `infra/` and `security/` are placeholders being filled sprint by sprint.
+The NestJS gateway lives in `gateway/` (see `gateway/README.md`): `npm install --no-bin-links` (samba), `npm run build`, `npm start`. It needs the **same** `JWT_SECRET` as the crypto service plus a shared `SERVICE_TOKEN`.
+
+CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto`, `bandit -r services/crypto`, and the gateway TypeScript build on every push/PR — all must stay clean. There are **no tests yet** (pytest is planned for Sprint 8, see `docs/Sprints.md`). `frontend/`, `infra/` and `security/` are placeholders being filled sprint by sprint.
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`), post-Sprint 5
+### Current state: FastAPI service (`services/crypto/`) + NestJS gateway (`gateway/`), post-Sprint 6
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 
@@ -37,6 +39,8 @@ Layered structure, wired together in `main.py` (includes four APIRouters):
 - `src/db/` — engine/session/`get_db` (`conn.py`), declarative base, and `python -m src.db` entrypoint: creates tables **and** applies RLS policies (`rls_policies.py`, PostgreSQL only).
 - `src/security/` — `dependencies.py` (`get_current_user`: verifies JWT, rejects denylisted `jti`s, sets the RLS context), `permissions.py` (**single source of truth** RBAC matrix, `accion:recurso:alcance` with `own`/`any`; helpers `require()` and `require_owner_or()`), `rls.py` (`set_rls_context` via `set_config(..., true)` per transaction; no-op outside PostgreSQL; role `service` is used for controlled public reads in `/verify` and `/cert/crl`).
 - `src/config/dotenv.py` — `Env` class; required env vars fail at import time; `JWT_SECRET` shorter than 32 chars is rejected.
+
+Gateway (Sprint 6, ADR-001/007): transparent reverse proxy (`gateway/src/proxy/proxy.controller.ts`, no body parser — multipart/binary pass through). Edge JWT verification with a public-path allowlist mirroring the crypto service (`gateway/src/auth/`), CORS, edge rate limiting on `/auth`, unified 502 when upstream is down. Zero Trust service-to-service (RS-14): the gateway sends `X-Service-Token`; when `SERVICE_TOKEN` is set in the crypto service's env, its middleware rejects any request without it (constant-time compare) — leave it unset for direct-to-crypto development.
 
 Security (post-Sprint 5): roles are `firmante`/`admin` carried as a JWT claim (re-read from DB on refresh; role changes require re-login). Admins get `:any` scopes (read/revoke/delete on others' resources) but **cannot sign** others' documents. First admin is bootstrapped manually in the DB (`UPDATE users SET role='admin' ...`). `AuditService` writes structured events (action/resource/outcome/ip) to `audit_logs` — auditing failures never break the request. `main.py` adds security headers to every response and in-memory rate limiting on `/auth/*` (20 req/min per IP → 429).
 
