@@ -106,7 +106,7 @@ jobs:
       - name: Construir imagen del servicio cripto
         run: docker build -t sellodigital-crypto:ci services/crypto
       - name: Escanear con Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.22.0
         with:
           image-ref: sellodigital-crypto:ci
           format: table
