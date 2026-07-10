@@ -29,7 +29,9 @@ CI (`.github/workflows/ci.yml`): ruff, pytest, Bandit, pip-audit + npm audit (bl
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`) + NestJS gateway (`gateway/`) + Nuxt 3 frontend (`frontend/`) + Docker Compose (`infra/`), post-Sprint 8
+### Current state: full stack (`services/crypto/` + `gateway/` + `frontend/` + `infra/`), post-Sprint 9
+
+Sprint 9 (deployment + pentest + closing docs) is mostly manual VM work. Automatable pieces are done: `infra/deploy/` (lab topology, `gen-secrets.sh`, `smoke.sh` — both validated against the running stack), `security/pentest/` (`PLAN.md`, `app-tests.sh` verifying 9 security controls end-to-end — 9/9 pass, `recon.sh`, `HALLAZGOS.md`), and `docs/cierre/` (statistical-analysis, IEEE article, and demo/defense templates). The remaining work (nmap/ZAP/sqlmap from Kali, performance measurements, writing the article/video) happens in the lab VMs.
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 
