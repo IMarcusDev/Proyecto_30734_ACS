@@ -1,0 +1,74 @@
+name: sellodigital
+
+# Micro-segmentación (Seguridad.md §6.1): solo gateway y frontend se exponen;
+# el servicio cripto y la base de datos viven en una red interna sin salida.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER} -d ${DB_NAME}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  crypto:
+    build: ../services/crypto
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      SERVICE_TOKEN: ${SERVICE_TOKEN}
+      CA_KEY_PASSWORD: ${CA_KEY_PASSWORD}
+      DOCUMENTS_DIR: ./storage/documents
+      CERTS_DIR: ./storage/certificates
+      CA_DIR: ./storage/ca
+    volumes:
+      - crypto_storage:/app/storage
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  gateway:
+    build: ../gateway
+    environment:
+      PORT: 3000
+      CRYPTO_URL: http://crypto:8000
+      JWT_SECRET: ${JWT_SECRET}
+      SERVICE_TOKEN: ${SERVICE_TOKEN}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001}
+    ports:
+      - '3000:3000'
+    networks: [backend, edge]
+    depends_on:
+      - crypto
+
+  frontend:
+    build: ../frontend
+    environment:
+      NUXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-http://localhost:3000}
+    ports:
+      - '3001:3000'
+    networks: [edge]
+    depends_on:
+      - gateway
+
+networks:
+  backend:
+    internal: true
+  edge:
+
+volumes:
+  pgdata:
+  crypto_storage:
