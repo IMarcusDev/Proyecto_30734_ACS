@@ -20,6 +20,21 @@ jobs:
       - name: Analizar código
         run: ruff check services/crypto
 
+  build-gateway:
+    name: Build gateway (tsc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Instalar dependencias
+        working-directory: gateway
+        run: npm ci --no-audit --no-fund
+      - name: Compilar TypeScript
+        working-directory: gateway
+        run: npm run build
+
   sast:
     name: SAST (Bandit)
     runs-on: ubuntu-latest
