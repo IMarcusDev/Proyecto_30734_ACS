@@ -16,7 +16,7 @@ class Revocation(Base):
   )
 
   certificate_id: Mapped[int] = mapped_column(
-    ForeignKey('certificates.id'),
+    ForeignKey('certificates.id', ondelete='CASCADE'),
     unique=True,
     nullable=False
   )
