@@ -23,11 +23,13 @@ Note: the samba mount does not support symlinks — create the venv outside the 
 
 The NestJS gateway lives in `gateway/` (see `gateway/README.md`): `npm install --no-bin-links` (samba), `npm run build`, `npm start`. It needs the **same** `JWT_SECRET` as the crypto service plus a shared `SERVICE_TOKEN`. The Nuxt 3 frontend lives in `frontend/` (see `frontend/README.md`): dev server on port 3001, talks to the gateway via `NUXT_PUBLIC_API_BASE`.
 
-CI (`.github/workflows/ci.yml`) runs `ruff check services/crypto`, `bandit -r services/crypto`, and the gateway + frontend builds on every push/PR — all must stay clean. There are **no tests yet** (pytest is planned for Sprint 8, see `docs/Sprints.md`). `infra/` and `security/` are placeholders being filled sprint by sprint.
+Tests: `cd services/crypto && pytest` (needs `requirements-dev.txt`; SQLite-backed via `tests/conftest.py`, no PostgreSQL required). Full stack: `cd infra && cp example.env .env` (edit secrets) `&& docker compose up --build` — postgres + crypto + gateway (:3000) + frontend (:3001), with the `backend` network internal (only gateway/frontend exposed). The crypto container entrypoint runs `python -m src.db` (tables + RLS) with retries before serving.
+
+CI (`.github/workflows/ci.yml`): ruff, pytest, Bandit, pip-audit + npm audit (blocking at high+), gateway/frontend builds, and Trivy scan of the crypto image (blocking on fixable HIGH/CRITICAL) — all must stay clean. Vulnerability management log lives in `security/VULNERABILIDADES.md` (found/fixed findings + accepted risks); update it when a scanner finds something or a risk decision is made.
 
 ## Architecture
 
-### Current state: FastAPI service (`services/crypto/`) + NestJS gateway (`gateway/`) + Nuxt 3 frontend (`frontend/`), post-Sprint 7
+### Current state: FastAPI service (`services/crypto/`) + NestJS gateway (`gateway/`) + Nuxt 3 frontend (`frontend/`) + Docker Compose (`infra/`), post-Sprint 8
 
 Layered structure, wired together in `main.py` (includes four APIRouters):
 

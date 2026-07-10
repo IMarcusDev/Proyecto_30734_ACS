@@ -20,6 +20,54 @@ jobs:
       - name: Analizar código
         run: ruff check services/crypto
 
+  tests:
+    name: Tests (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias
+        working-directory: services/crypto
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Ejecutar suite
+        working-directory: services/crypto
+        run: pytest
+
+  sast:
+    name: SAST (Bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Bandit
+        run: pip install bandit
+      - name: Análisis estático de seguridad
+        run: bandit -r services/crypto -x services/crypto/venv,services/crypto/tests -f txt
+
+  deps-audit:
+    name: Dependencias (pip-audit + npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: pip-audit (crypto)
+        run: pip install pip-audit && pip-audit -r services/crypto/requirements.txt
+      - name: npm audit (gateway)
+        working-directory: gateway
+        run: npm audit --audit-level=high
+      - name: npm audit (frontend)
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
   build-gateway:
     name: Build gateway (tsc)
     runs-on: ubuntu-latest
@@ -50,15 +98,18 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-  sast:
-    name: SAST (Bandit)
+  container-scan:
+    name: Escaneo de contenedor (Trivy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Construir imagen del servicio cripto
+        run: docker build -t sellodigital-crypto:ci services/crypto
+      - name: Escanear con Trivy
+        uses: aquasecurity/trivy-action@0.28.0
         with:
-          python-version: '3.12'
-      - name: Instalar Bandit
-        run: pip install bandit
-      - name: Análisis estático de seguridad
-        run: bandit -r services/crypto -x services/crypto/venv -f txt
+          image-ref: sellodigital-crypto:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
