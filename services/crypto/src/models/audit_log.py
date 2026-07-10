@@ -15,9 +15,10 @@ class AuditLog(Base):
     index=True
   )
 
-  # Nullable: eventos anónimos (login fallido, verificación pública)
+  # Nullable: eventos anónimos (login fallido, verificación pública).
+  # SET NULL: la auditoría sobrevive al borrado del usuario, anonimizada.
   user_id: Mapped[int | None] = mapped_column(
-    ForeignKey('users.id'),
+    ForeignKey('users.id', ondelete='SET NULL'),
     nullable=True,
     index=True
   )
