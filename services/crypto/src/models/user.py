@@ -15,6 +15,7 @@ class User(Base):
 
   username: Mapped[str] = mapped_column(
     String(100),
+    unique=True,
     nullable=False
   )
 
@@ -28,10 +29,16 @@ class User(Base):
     nullable=False
   )
 
+  role: Mapped[str] = mapped_column(
+    String(20),
+    nullable=False,
+    default='firmante'
+  )
+
   def to_dict(self):
     return {
       'id': self.id,
       'username': self.username,
-      # 'password': self.password,
-      'name': self.name
+      'name': self.name,
+      'role': self.role
     }
