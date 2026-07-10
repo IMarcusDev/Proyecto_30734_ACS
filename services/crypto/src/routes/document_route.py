@@ -2,12 +2,24 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
 
 from src.config.dotenv import Env
-from src.schemas.document import DocumentSignRequest, DocumentSignResponse
+from src.db.conn import get_db
+from src.models.document import Document
+from src.repositories.certificate_repository import CertificateRepository
+from src.repositories.document_repository import DocumentRepository
+from src.schemas.document import (
+  DocumentListItem,
+  DocumentSignRequest,
+  DocumentSignResponse,
+)
 from src.security.dependencies import get_current_user
+from src.services.ca_service import CaService
+from src.services.certificate_service import CertificateService
 from src.services.document_service import DocumentService
 from src.services.file_service import FileService
+from src.services.hash_service import HashService
 from src.services.signature_service import SignatureService
 
 router = APIRouter(prefix='/document', tags=['documents'])
@@ -15,39 +27,132 @@ router = APIRouter(prefix='/document', tags=['documents'])
 doc_path = Env.DOCUMENTS_DIR
 
 
+def build_document_service() -> DocumentService:
+  return DocumentService(FileService(), SignatureService(), HashService())
+
+
+def get_owned_document(db: Session, user: dict, filename: str) -> Document:
+  document = DocumentRepository(db).get_by_filename(filename)
+
+  if document is None:
+    raise HTTPException(status_code=404, detail=f'File not found: {filename}')
+
+  if document.user_id != int(user['sub']):
+    raise HTTPException(status_code=403, detail='No puede acceder a un documento ajeno')
+
+  return document
+
+
 @router.post('/upload', status_code=201)
-def upload_document(file: UploadFile, user: dict = Depends(get_current_user)):
+def upload_document(
+  file: UploadFile,
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
   if not file.filename:
     raise HTTPException(status_code=400, detail='El nombre del archivo está vacío')
+
+  repo = DocumentRepository(db)
+
+  if repo.get_by_filename(file.filename) is not None:
+    raise HTTPException(
+      status_code=409,
+      detail=f'Ya existe un documento con el nombre {file.filename}'
+    )
 
   try:
     file_service = FileService()
 
     file_path = file_service.save_file(file, doc_path)
 
+    content = file_service.read_file(os.path.basename(file_path), doc_path)
+    sha256 = HashService().sha256(content)
+
+    document = repo.create(
+      filename=os.path.basename(file_path),
+      sha256=sha256,
+      user_id=int(user['sub'])
+    )
+
     return {
+      'id': document.id,
       'file_path': file_path,
-      'filename': file.filename,
+      'filename': document.filename,
+      'sha256': sha256,
     }
 
   except ValueError as e:
     raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.get('/', response_model=list[DocumentListItem])
+def list_own_documents(
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
+  return [
+    d.to_dict()
+    for d in DocumentRepository(db).list_by_user(int(user['sub']))
+  ]
+
+
 @router.post('/{file_name}/sign', response_model=DocumentSignResponse)
 def sign_document(
   file_name: str,
   body: DocumentSignRequest,
-  user: dict = Depends(get_current_user)
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
 ):
+  document = get_owned_document(db, user, f'{file_name}.pdf')
+
+  # El certificado debe ser del firmante y estar vigente
+  certificate_record = CertificateRepository(db).get_by_serial(body.certificate_serial)
+
+  if certificate_record is None:
+    raise HTTPException(
+      status_code=404,
+      detail=f'No se encontró el certificado con serial {body.certificate_serial}'
+    )
+
+  if certificate_record.user_id != int(user['sub']):
+    raise HTTPException(status_code=403, detail='No puede firmar con un certificado ajeno')
+
+  if certificate_record.status == 'revoked':
+    raise HTTPException(status_code=409, detail='El certificado está revocado')
+
   try:
-    file_service = FileService()
+    document_service = build_document_service()
     signature_service = SignatureService()
-    document_service = DocumentService(file_service, signature_service)
+    certificate_service = CertificateService(CaService())
+
+    certificate = certificate_service.load_certificate(body.certificate_serial)
+
+    if not certificate_service.is_within_validity(certificate):
+      raise HTTPException(status_code=409, detail='El certificado está expirado')
 
     private_key = signature_service.load_private_key_from_pem(body.private_key)
 
-    return document_service.sign_document(file_name, private_key)
+    result = document_service.sign_document(file_name, private_key)
+
+    # La clave privada aportada debe corresponder al certificado declarado
+    if not signature_service.verify_digest(
+      bytes.fromhex(result['sha256']),
+      bytes.fromhex(result['signature']),
+      certificate.public_key()
+    ):
+      FileService().delete_file(f'{file_name}.sig', doc_path)
+
+      raise HTTPException(
+        status_code=400,
+        detail='La clave privada no corresponde al certificado indicado'
+      )
+
+    DocumentRepository(db).mark_signed(document, body.certificate_serial)
+
+    return result
+
+  except HTTPException:
+    raise
 
   except FileNotFoundError as e:
     raise HTTPException(status_code=404, detail=str(e))
@@ -60,22 +165,24 @@ def sign_document(
 def get_document(
   file_path: str,
   meta: bool = False,
-  user: dict = Depends(get_current_user)
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
 ):
+  document = get_owned_document(db, user, os.path.basename(file_path))
+
   try:
     file_service = FileService()
-    content = file_service.read_file(file_path, doc_path)
+    content = file_service.read_file(document.filename, doc_path)
 
     if meta:
       return {
-        'file_path': file_path,
-        'filename': os.path.basename(file_path),
+        **document.to_dict(),
         'size_bytes': len(content),
       }
 
     return FileResponse(
-      file_service.join_path(file_path, doc_path),
-      filename=os.path.basename(file_path),
+      file_service.join_path(document.filename, doc_path),
+      filename=document.filename,
     )
 
   except FileNotFoundError as e:
@@ -86,10 +193,25 @@ def get_document(
 
 
 @router.delete('/{file_path:path}')
-def delete_document(file_path: str, user: dict = Depends(get_current_user)):
+def delete_document(
+  file_path: str,
+  user: dict = Depends(get_current_user),
+  db: Session = Depends(get_db)
+):
+  document = get_owned_document(db, user, os.path.basename(file_path))
+
   try:
     file_service = FileService()
-    file_service.delete_file(file_path, doc_path)
+    file_service.delete_file(document.filename, doc_path)
+
+    # La firma separada (.sig) se elimina junto al documento
+    sig_name = f'{os.path.splitext(document.filename)[0]}.sig'
+    sig_file = file_service.join_path(sig_name, doc_path)
+
+    if sig_file.exists():
+      sig_file.unlink()
+
+    DocumentRepository(db).delete(document)
 
     return {'message': 'Documento eliminado correctamente'}
 
