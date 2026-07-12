@@ -23,6 +23,7 @@ from src.services.document_service import DocumentService
 from src.services.file_service import FileService
 from src.services.hash_service import HashService
 from src.services.signature_service import SignatureService
+from src.services.stamp_service import StampService
 
 router = APIRouter(prefix='/document', tags=['documents'])
 
@@ -30,7 +31,7 @@ doc_path = Env.DOCUMENTS_DIR
 
 
 def build_document_service() -> DocumentService:
-  return DocumentService(FileService(), SignatureService(), HashService())
+  return DocumentService(FileService(), SignatureService(), HashService(), StampService())
 
 
 def get_accessible_document(db: Session, user: dict, filename: str, action: str) -> Document:
@@ -140,28 +141,39 @@ def sign_document(
 
     private_key = signature_service.load_private_key_from_pem(body.private_key)
 
-    result = document_service.sign_document(file_name, private_key)
+    # Firma en memoria; con sello visual el QR enlaza al portal público
+    result = document_service.sign_document(
+      file_name,
+      private_key,
+      stamp=body.stamp,
+      signer_name=certificate_record.common_name,
+      verify_url=f'{Env.FRONTEND_URL}/verificar/{document.id}',
+    )
 
-    # La clave privada aportada debe corresponder al certificado declarado
+    # La clave privada aportada debe corresponder al certificado declarado;
+    # nada se escribe a disco hasta que esta verificación pasa
     if not signature_service.verify_digest(
       bytes.fromhex(result['sha256']),
       bytes.fromhex(result['signature']),
       certificate.public_key()
     ):
-      FileService().delete_file(f'{file_name}.sig', doc_path)
-
       raise HTTPException(
         status_code=400,
         detail='La clave privada no corresponde al certificado indicado'
       )
 
-    DocumentRepository(db).mark_signed(document, body.certificate_serial)
+    document_service.persist_signature(file_name, result)
+
+    DocumentRepository(db).mark_signed(
+      document, body.certificate_serial, sha256=result['sha256']
+    )
 
     AuditService(db).log('sign:document', resource=f'document:{document.id}',
                          user_id=int(user['sub']),
-                         detail=f'cert={body.certificate_serial}', request=request)
+                         detail=f'cert={body.certificate_serial} stamped={result["stamped"]}',
+                         request=request)
 
-    return result
+    return {k: v for k, v in result.items() if k != 'content'}
 
   except HTTPException:
     raise

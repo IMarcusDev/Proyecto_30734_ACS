@@ -451,7 +451,9 @@ Lista los documentos **del usuario autenticado** (metadatos, hash y estado de fi
 
 ### POST `/document/<file_name>/sign`
 
-Firma el **hash SHA-256** del documento con RSA-PSS y lo vincula a un certificado del firmante. Genera un archivo `.sig` junto al documento original sin modificarlo. Validaciones: el documento y el certificado deben ser del usuario, el certificado debe estar vigente (ni revocado ni expirado) y la clave privada aportada debe corresponder al certificado.
+Firma el **hash SHA-256** del documento con RSA-PSS y lo vincula a un certificado del firmante. Genera un archivo `.sig` junto al documento. Validaciones: el documento y el certificado deben ser del usuario, el certificado debe estar vigente (ni revocado ni expirado) y la clave privada aportada debe corresponder al certificado.
+
+Con el campo opcional `stamp` se incrusta en el PDF un **sello visual** estilo FIRMAEC (QR que enlaza a `FRONTEND_URL/verificar/<id>` + "Firmado electrónicamente por:" + nombre del certificado) en la página y posición indicadas. En ese caso el PDF almacenado se reemplaza por la versión sellada **antes** de firmar: el hash registrado y firmado es el del PDF con sello, así que la verificación pública sigue siendo válida. Sin `stamp`, el documento original no se modifica (comportamiento previo).
 
 **Parámetros de entrada**
 
@@ -460,6 +462,9 @@ Firma el **hash SHA-256** del documento con RSA-PSS y lo vincula a un certificad
 | `file_name` | string (sin extensión) | path |
 | `private_key` | string PEM | body JSON |
 | `certificate_serial` | string hex | body JSON |
+| `stamp` | objeto opcional `{page, x, y, width}` | body JSON |
+
+`stamp.page` es el índice de página (base 0); `x`, `y` (esquina superior izquierda del sello, medida desde la esquina superior izquierda de la página) y `width` son fracciones normalizadas 0..1 del tamaño de página. La proporción alto/ancho del sello es fija (0.32) y `width` se limita al rango 0.15–0.8.
 
 **Respuesta exitosa** `200`
 ```json
@@ -467,12 +472,13 @@ Firma el **hash SHA-256** del documento con RSA-PSS y lo vincula a un certificad
   "file_path": "/ruta/storage/documents/contrato.pdf",
   "sig_path":  "/ruta/storage/documents/contrato.sig",
   "sha256":    "9f86d081884c7d65...",
-  "signature": "b4881f17391bff..."
+  "signature": "b4881f17391bff...",
+  "stamped":   true
 }
 
 ```
 
-**Errores** `400` clave no corresponde al certificado · `403` documento o certificado ajeno · `404` inexistente · `409` certificado revocado/expirado.
+**Errores** `400` clave no corresponde al certificado, PDF inválido/cifrado o página fuera de rango (con `stamp` no se escribe nada a disco en estos casos) · `403` documento o certificado ajeno · `404` inexistente · `409` certificado revocado/expirado.
 
 ### GET `/document/<file_name>`
 

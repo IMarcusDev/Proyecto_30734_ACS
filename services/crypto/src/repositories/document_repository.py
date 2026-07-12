@@ -45,9 +45,15 @@ class DocumentRepository:
       .all()
     )
 
-  def mark_signed(self, document: Document, certificate_serial: str) -> Document:
+  def mark_signed(
+    self, document: Document, certificate_serial: str, sha256: str | None = None
+  ) -> Document:
     document.signed_at = datetime.now(timezone.utc)
     document.certificate_serial = certificate_serial
+
+    # El sello visual modifica el PDF: el hash registrado debe ser el firmado
+    if sha256 is not None:
+      document.sha256 = sha256
 
     self.db.commit()
     self.db.refresh(document)
