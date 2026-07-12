@@ -21,3 +21,11 @@ services/crypto/storage/ca/*
 !services/crypto/storage/certificates/.gitkeep
 !services/crypto/storage/documents/.gitkeep
 !services/crypto/storage/ca/.gitkeep
+
+# Artefactos de sesiones Playwright MCP
+.playwright-mcp/
+
+# Configuración local de Claude Code / skills instaladas
+.agents/
+.claude/
+skills-lock.json
