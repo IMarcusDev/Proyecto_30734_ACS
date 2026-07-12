@@ -1,5 +1,7 @@
 # Sistema de Diseño UI
 
+> **Reemplazado:** este documento (v2) fue sustituido por [`UI_DESIGN_SYSTEM.md`](UI_DESIGN_SYSTEM.md) (v3, "Tinta y Sello"). Se conserva como registro de decisiones; para trabajo nuevo usar la v3.
+
 **Estado:** Borrador v2 (revisado para tono profesional/serio).
 **Concepto:** *Minimalismo profesional con profundidad sobria.* Una interfaz institucional, técnica y confiable, apropiada para una herramienta de firma electrónica y seguridad. La estética se subordina a la **claridad, la confianza y la formalidad**.
 

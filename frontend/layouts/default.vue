@@ -22,7 +22,7 @@ async function onLogout() {
 
 <template>
   <div>
-    <nav class="nav" aria-label="Navegación principal">
+    <nav class="nav glass" aria-label="Navegación principal">
       <div class="nav-inner">
         <NuxtLink to="/" class="nav-brand">
           <AppIcon name="shield" :size="20" />
@@ -30,10 +30,25 @@ async function onLogout() {
         </NuxtLink>
 
         <template v-if="isLoggedIn">
-          <NuxtLink to="/certificados" class="nav-link">Certificados</NuxtLink>
-          <NuxtLink to="/documentos" class="nav-link">Documentos</NuxtLink>
-          <NuxtLink to="/cifrado" class="nav-link">Cifrado</NuxtLink>
-          <NuxtLink to="/auditoria" class="nav-link">Auditoría</NuxtLink>
+          <NuxtLink to="/certificados" class="nav-link">
+            <AppIcon name="medal" :size="16" /> Certificados
+          </NuxtLink>
+          <NuxtLink to="/documentos" class="nav-link">
+            <AppIcon name="file-text" :size="16" /> Documentos
+          </NuxtLink>
+          <NuxtLink to="/cifrado" class="nav-link">
+            <AppIcon name="lock" :size="16" /> Cifrado
+          </NuxtLink>
+
+          <!-- Auditoría y panel son exclusivos de admin -->
+          <template v-if="role === 'admin'">
+            <NuxtLink to="/admin" class="nav-link">
+              <AppIcon name="shield" :size="16" /> Panel
+            </NuxtLink>
+            <NuxtLink to="/auditoria" class="nav-link">
+              <AppIcon name="scroll-text" :size="16" /> Auditoría
+            </NuxtLink>
+          </template>
         </template>
 
         <div style="margin-left: auto" class="row">

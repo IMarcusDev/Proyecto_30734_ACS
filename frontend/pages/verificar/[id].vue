@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Portal público de verificación: sin autenticación (mejora vs FIRMAEC)
+// Portal público de verificación (UI_DESIGN_SYSTEM §11.3): la única superficie
+// de registro "brand". Guilloché + tarjeta de vidrio + ceremonia del sello.
 interface VerifyResult {
   document_id: number
   filename: string
@@ -25,70 +26,169 @@ onMounted(async () => {
     error.value = apiError(e)
   }
 })
+
+const verdictKind = computed(() => {
+  if (!result.value) return 'neutral'
+  if (result.value.is_valid) return 'ok'
+
+  return result.value.signed ? 'bad' : 'neutral'
+})
+
+const verdictTitle = computed(() => {
+  if (!result.value) return ''
+  if (result.value.is_valid) return 'Firma válida'
+
+  return result.value.signed ? 'Verificación fallida' : 'Documento sin firmar'
+})
+
+const verdictSub = computed(() => {
+  const r = result.value
+
+  if (!r) return ''
+  if (r.is_valid) return 'El documento es auténtico y no fue modificado después de firmarse.'
+  if (!r.signed) return 'Este documento aún no tiene una firma digital que verificar.'
+  if (!r.integrity_ok) return 'El documento fue modificado después de firmarse.'
+  if (!r.signature_valid) return 'La firma no corresponde al contenido del documento.'
+
+  return 'El certificado del firmante no es confiable en este momento.'
+})
+
+const CERT_DESC: Record<string, string> = {
+  valid: 'Emitido por la CA, vigente y sin revocar.',
+  revoked: 'El certificado fue revocado por su titular o un administrador.',
+  expired: 'El certificado ya superó su fecha de expiración.',
+  invalid: 'El certificado no supera la validación de la cadena de confianza.',
+}
 </script>
 
 <template>
-  <div style="max-width: 720px; margin: 0 auto">
-    <h1>Verificación de documento</h1>
-    <p class="secondary small" style="margin-bottom: 24px">
-      Comprobación pública de integridad, firma digital y estado del certificado.
-    </p>
+  <div class="verify-page">
+    <div class="guilloche" aria-hidden="true" />
 
-    <div v-if="error" class="verdict bad" role="alert">
-      <AppIcon name="x-circle" :size="28" />
-      {{ error }}
-    </div>
+    <div class="verify-content">
+      <header class="page-header">
+        <p class="eyebrow">Verificación pública · SelloDigital</p>
+        <h1>Acta de verificación</h1>
+        <p class="secondary small">
+          Comprobación de integridad, firma digital y estado del certificado. No requiere cuenta.
+        </p>
+      </header>
 
-    <template v-else-if="result">
-      <!-- Veredicto grande y claro (UI_DESIGN §7) -->
-      <div class="verdict" :class="result.is_valid ? 'ok' : 'bad'" role="status">
-        <AppIcon :name="result.is_valid ? 'check-circle' : 'x-circle'" :size="28" />
-        {{ result.is_valid ? 'Firma válida' : result.signed ? 'Verificación fallida' : 'Documento sin firmar' }}
+      <div v-if="error" class="verdict-card rise-in" role="alert">
+        <div class="verdict bad">
+          <AppIcon name="x-circle" :size="36" />
+          <div>
+            No se pudo verificar
+            <span class="verdict-sub">{{ error }}</span>
+          </div>
+        </div>
       </div>
 
-      <div class="card" style="margin-top: 16px">
-        <h2>Detalle</h2>
-        <dl class="kv">
-          <dt>Documento</dt>
-          <dd>{{ result.filename }}</dd>
+      <template v-else-if="result">
+        <div class="verdict-card glass rise-in" role="status">
+          <div class="verdict" :class="verdictKind === 'neutral' ? 'neutral' : verdictKind">
+            <div style="flex: 1; min-width: 0">
+              {{ verdictTitle }}
+              <span class="verdict-sub">{{ verdictSub }}</span>
+            </div>
+            <SelloVerificacion :status="verdictKind" :size="132" class="stamp-in verdict-sello" />
+          </div>
 
-          <dt>SHA-256</dt>
-          <dd class="mono">{{ result.sha256 }}</dd>
+          <div class="verdict-body">
+            <p class="small secondary" style="margin: 0 0 4px">
+              <strong style="color: var(--text-primary)">{{ result.filename }}</strong>
+              <template v-if="result.signed_at">
+                · firmado el {{ new Date(result.signed_at).toLocaleString() }}
+              </template>
+            </p>
 
-          <dt>Integridad</dt>
-          <dd>
-            <StatusBadge :status="result.integrity_ok ? 'valid' : 'invalid'" />
-            <span class="muted small"> hash actual vs hash registrado</span>
-          </dd>
+            <!-- Los tres chequeos, en lenguaje llano -->
+            <div class="check-item check-reveal" style="--i: 0">
+              <StatusBadge :status="result.integrity_ok ? 'valid' : 'invalid'" />
+              <div class="check-text">
+                <div class="check-name">Integridad del archivo</div>
+                <p class="check-desc">
+                  {{ result.integrity_ok
+                    ? 'El contenido coincide exactamente con el registrado al firmar.'
+                    : 'El contenido no coincide con el registrado: el documento fue alterado.' }}
+                </p>
+              </div>
+            </div>
 
-          <dt>Firma digital</dt>
-          <dd>
-            <StatusBadge :status="result.signed ? (result.signature_valid ? 'valid' : 'invalid') : 'unsigned'" />
-            <span v-if="result.signed_at" class="muted small">
-              firmado el {{ new Date(result.signed_at).toLocaleString() }}</span>
-          </dd>
+            <div class="check-item check-reveal" style="--i: 1">
+              <StatusBadge :status="result.signed ? (result.signature_valid ? 'valid' : 'invalid') : 'unsigned'" />
+              <div class="check-text">
+                <div class="check-name">Firma criptográfica</div>
+                <p class="check-desc">
+                  {{ !result.signed
+                    ? 'El documento no tiene firma digital.'
+                    : result.signature_valid
+                      ? 'La firma RSA-PSS se verifica con la clave pública del certificado.'
+                      : 'La firma no se pudo verificar con el certificado declarado.' }}
+                </p>
+              </div>
+            </div>
 
-          <template v-if="result.certificate">
-            <dt>Certificado</dt>
-            <dd>
+            <div v-if="result.certificate" class="check-item check-reveal" style="--i: 2">
               <StatusBadge :status="result.certificate.status" />
-              <span class="small"> CN={{ result.certificate.common_name }}</span>
-            </dd>
+              <div class="check-text">
+                <div class="check-name">Certificado del firmante</div>
+                <p class="check-desc">
+                  CN={{ result.certificate.common_name }} ·
+                  {{ CERT_DESC[result.certificate.status] ?? 'Estado desconocido.' }}
+                </p>
+              </div>
+            </div>
 
-            <dt>Serial</dt>
-            <dd class="mono">{{ result.certificate.serial }}</dd>
-          </template>
-        </dl>
+            <!-- Evidencia técnica plegada: primero el veredicto, después el detalle -->
+            <details class="evidence">
+              <summary>
+                <AppIcon name="chevron-down" :size="16" />
+                Ver evidencia técnica
+              </summary>
+              <dl class="kv" style="padding-bottom: 16px">
+                <dt>SHA-256</dt>
+                <dd><HashChip :value="result.sha256" /></dd>
+
+                <template v-if="result.certificate">
+                  <dt>Serial del certificado</dt>
+                  <dd><HashChip :value="result.certificate.serial" truncate /></dd>
+                </template>
+
+                <dt>Algoritmos</dt>
+                <dd class="secondary">
+                  Firma RSA-PSS sobre hash SHA-256, verificada contra la cadena de confianza de la
+                  CA simulada y su lista de revocación (CRL).
+                </dd>
+              </dl>
+            </details>
+          </div>
+        </div>
+      </template>
+
+      <!-- Esqueleto que reserva el espacio del veredicto -->
+      <div v-else class="verdict-card" aria-hidden="true">
+        <div class="skeleton" style="height: 148px; border-radius: 0" />
+        <div style="padding: 20px 28px; display: grid; gap: 12px">
+          <div class="skeleton" style="width: 60%" />
+          <div class="skeleton" style="width: 85%" />
+          <div class="skeleton" style="width: 72%" />
+        </div>
       </div>
-
-      <p class="muted small">
-        La firma se verifica con RSA-PSS sobre el hash SHA-256 del documento, contra la cadena de
-        confianza de la CA simulada y su registro de revocación (CRL).
-      </p>
-    </template>
-
-    <div v-else class="card" style="text-align: center">
-      <p class="muted">Verificando…</p>
     </div>
   </div>
 </template>
+
+<style scoped>
+.verify-page { position: relative; }
+.verify-page .guilloche { position: fixed; inset: 0; }
+.verify-content { position: relative; max-width: 760px; margin: 0 auto; }
+.verdict-body { padding: 16px 28px 8px; }
+
+.verdict-sello { opacity: 0.9; }
+
+@media (max-width: 640px) {
+  .verdict { flex-direction: column; align-items: flex-start; }
+  .verdict-sello { align-self: flex-end; margin-top: -24px; }
+}
+</style>

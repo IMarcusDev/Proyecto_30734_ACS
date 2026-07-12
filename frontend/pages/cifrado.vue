@@ -7,7 +7,8 @@ const { api } = useApi()
 const toast = useToast()
 
 const certs = ref<CertItem[]>([])
-const busy = ref(false)
+const encrypting = ref(false)
+const decrypting = ref(false)
 
 // cifrar
 const encryptFile = ref<File | null>(null)
@@ -32,7 +33,7 @@ async function encrypt() {
   const form = new FormData()
   form.append('file', encryptFile.value)
   form.append('certificate_serial', targetSerial.value)
-  busy.value = true
+  encrypting.value = true
 
   try {
     const result = await api<{ envelope: Record<string, string> }>('/crypt/encrypt', {
@@ -52,12 +53,12 @@ async function encrypt() {
   } catch (error) {
     toast.error(apiError(error))
   } finally {
-    busy.value = false
+    encrypting.value = false
   }
 }
 
 async function decrypt() {
-  busy.value = true
+  decrypting.value = true
 
   try {
     const parsed = JSON.parse(envelopeText.value)
@@ -80,7 +81,7 @@ async function decrypt() {
   } catch (error: any) {
     toast.error(error instanceof SyntaxError ? 'El sobre no es un JSON válido' : apiError(error))
   } finally {
-    busy.value = false
+    decrypting.value = false
   }
 }
 
@@ -99,12 +100,17 @@ function onEnvelopeFile(event: Event) {
 
 <template>
   <div>
-    <h1>Cifrado de archivos</h1>
-    <p class="secondary small" style="margin-bottom: 16px">
-      Cifrado híbrido: AES-256-GCM para el contenido y RSA-OAEP para la clave, envuelta con la clave
-      pública del certificado del destinatario. Solo su clave privada podrá descifrar.
-    </p>
+    <header class="page-header">
+      <div>
+        <h1>Cifrado de archivos</h1>
+        <p class="secondary">
+          Cifrado híbrido: AES-256-GCM para el contenido y RSA-OAEP para la clave, envuelta con la
+          clave pública del certificado del destinatario. Solo su clave privada podrá descifrar.
+        </p>
+      </div>
+    </header>
 
+    <div class="page-grid-split" style="max-width: 1400px">
     <div class="card">
       <div class="row" style="margin-bottom: 8px">
         <AppIcon name="lock" />
@@ -130,8 +136,10 @@ function onEnvelopeFile(event: Event) {
         </select>
       </div>
 
-      <button class="btn btn-primary" type="button" :disabled="busy || !encryptFile || !targetSerial" @click="encrypt">
-        <AppIcon name="lock" :size="16" /> Cifrar y descargar sobre
+      <button class="btn btn-primary" type="button" :disabled="encrypting || !encryptFile || !targetSerial" @click="encrypt">
+        <span v-if="encrypting" class="spinner" aria-hidden="true" />
+        <AppIcon v-else name="lock" :size="16" />
+        {{ encrypting ? 'Cifrando…' : 'Cifrar y descargar sobre' }}
       </button>
     </div>
 
@@ -153,9 +161,12 @@ function onEnvelopeFile(event: Event) {
         <textarea id="dkey" v-model="privateKeyPem" class="input" placeholder="-----BEGIN PRIVATE KEY-----" />
       </div>
 
-      <button class="btn btn-primary" type="button" :disabled="busy || !envelopeText || !privateKeyPem" @click="decrypt">
-        <AppIcon name="download" :size="16" /> Descifrar y descargar
+      <button class="btn btn-primary" type="button" :disabled="decrypting || !envelopeText || !privateKeyPem" @click="decrypt">
+        <span v-if="decrypting" class="spinner" aria-hidden="true" />
+        <AppIcon v-else name="download" :size="16" />
+        {{ decrypting ? 'Descifrando…' : 'Descifrar y descargar' }}
       </button>
+    </div>
     </div>
   </div>
 </template>
