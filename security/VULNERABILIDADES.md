@@ -25,6 +25,7 @@ Estados: `abierta` · `mitigada` · `aceptada` (riesgo asumido y justificado) ·
 | R-003 | Primer admin creado manualmente en BD (`UPDATE users SET role='admin'`). | Evita un endpoint de bootstrap explotable; procedimiento documentado en MANUAL.md. | — |
 | R-004 | La clave privada del usuario viaja en el body al firmar/descifrar (TLS asumido). | Restricción S-2: el servidor no almacena claves; la alternativa (firma en cliente/WebCrypto) queda como mejora futura. | Sprint 9 |
 | R-005 | mTLS entre contenedores no implementado (RS-16, Should/Could). | La segmentación de red Docker (`backend` interna) + `SERVICE_TOKEN` cubren la línea base Must (RS-14). | — |
+| R-006 | Bandit B107 (falso positivo) en `mail_service.py`: `smtp_password: str = ''` como parámetro opcional del constructor. | El valor por defecto vacío indica "SMTP sin autenticación" (igual que `smtp_host`/`smtp_user`), no es una credencial hardcodeada; el valor real llega por `.env`/`SMTP_PASSWORD`. Suprimido con `# nosec B107`. | 2026-07-12 |
 
 ## Resultados de escaneo (última ejecución local: 2026-07-10)
 
