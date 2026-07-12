@@ -13,11 +13,15 @@ class UserRepository:
   def get_by_username(self, user_username: str):
     return self.db.query(User).filter(User.username == user_username).first()
 
-  def create(self, username: str, password: str, name: str):
+  def get_by_email(self, email: str):
+    return self.db.query(User).filter(User.email == email).first()
+
+  def create(self, username: str, password: str, name: str, email: str | None = None):
     user = User(
       username=username,
       password=password,
-      name=name
+      name=name,
+      email=email
     )
 
     self.db.add(user)

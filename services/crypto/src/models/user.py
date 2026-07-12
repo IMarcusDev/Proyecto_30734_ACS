@@ -19,6 +19,15 @@ class User(Base):
     nullable=False
   )
 
+  # Nullable: cuentas creadas antes de la recuperación de contraseña no tienen
+  # email y no pueden usar el flujo de reset hasta registrar uno
+  email: Mapped[str | None] = mapped_column(
+    String(255),
+    unique=True,
+    index=True,
+    nullable=True
+  )
+
   password: Mapped[str] = mapped_column(
     String(),
     nullable=False
@@ -39,6 +48,7 @@ class User(Base):
     return {
       'id': self.id,
       'username': self.username,
+      'email': self.email,
       'name': self.name,
       'role': self.role
     }

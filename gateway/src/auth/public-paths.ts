@@ -5,6 +5,8 @@
 const PUBLIC_EXACT: Array<[method: string, path: string]> = [
   ['POST', '/auth/'],
   ['POST', '/auth/refresh'],
+  ['POST', '/auth/forgot-password'],
+  ['POST', '/auth/reset-password'],
   ['POST', '/users/'],
   ['GET', '/cert/ca'],
   ['GET', '/cert/crl'],

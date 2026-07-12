@@ -28,7 +28,9 @@ def create_user(body: UserCreateRequest, request: Request, db: Session = Depends
   audit = AuditService(db)
 
   try:
-    user = build_user_service(db).create_user(body.username, body.password, body.name)
+    user = build_user_service(db).create_user(
+      body.username, body.password, body.name, email=body.email
+    )
 
     audit.log('create:user', resource=f'user:{user.id}', user_id=user.id, request=request)
 

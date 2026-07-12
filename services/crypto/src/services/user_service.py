@@ -14,13 +14,21 @@ class UserService:
   def get_user_by_username(self, username: str) -> User | None:
     return self.user_repo.get_by_username(username)
 
-  def create_user(self, username: str, password: str, name: str) -> User:
+  def create_user(self, username: str, password: str, name: str, email: str | None = None) -> User:
     existing_user = self.user_repo.get_by_username(username)
 
     if existing_user:
       raise ValueError('Username already exists')
 
-    return self.user_repo.create(username, self.password_serv.hash_password(password), name)
+    if email is not None and self.user_repo.get_by_email(email):
+      raise ValueError('Email already exists')
+
+    return self.user_repo.create(
+      username,
+      self.password_serv.hash_password(password),
+      name,
+      email=email
+    )
 
   def update_user(self, id: int, name: str | None = None, password: str | None = None) -> User:
     user = self.user_repo.get_by_id(id)

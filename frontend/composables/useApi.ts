@@ -92,8 +92,19 @@ export function useApi() {
     setTokens(pair.access_token, pair.refresh_token)
   }
 
-  async function register(username: string, password: string, name: string) {
-    await $fetch(`${base}/users/`, { method: 'POST', body: { username, password, name } })
+  async function register(username: string, password: string, name: string, email: string) {
+    await $fetch(`${base}/users/`, { method: 'POST', body: { username, password, name, email } })
+  }
+
+  async function forgotPassword(email: string) {
+    await $fetch(`${base}/auth/forgot-password`, { method: 'POST', body: { email } })
+  }
+
+  async function resetPassword(token: string, newPassword: string) {
+    await $fetch(`${base}/auth/reset-password`, {
+      method: 'POST',
+      body: { token, new_password: newPassword },
+    })
   }
 
   async function logout() {
@@ -106,7 +117,18 @@ export function useApi() {
     setTokens(null, null)
   }
 
-  return { base, api, login, register, logout, isLoggedIn, userId, role }
+  return {
+    base,
+    api,
+    login,
+    register,
+    logout,
+    forgotPassword,
+    resetPassword,
+    isLoggedIn,
+    userId,
+    role,
+  }
 }
 
 export function apiError(error: any): string {

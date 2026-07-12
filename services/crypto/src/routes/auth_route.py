@@ -3,13 +3,23 @@ from sqlalchemy.orm import Session
 
 from src.config.dotenv import Env
 from src.db.conn import get_db
+from src.repositories.password_reset_repository import PasswordResetRepository
 from src.repositories.token_repository import TokenRepository
 from src.repositories.user_repository import UserRepository
-from src.schemas.auth import LoginRequest, RefreshRequest, TokenPairResponse
+from src.schemas.auth import (
+  ForgotPasswordRequest,
+  LoginRequest,
+  MessageResponse,
+  RefreshRequest,
+  ResetPasswordRequest,
+  TokenPairResponse,
+)
 from src.security.dependencies import get_current_user
 from src.services.audit_service import AuditService
 from src.services.auth_service import AuthService
 from src.services.jwt_service import JwtService
+from src.services.mail_service import MailService
+from src.services.password_reset_service import PasswordResetService
 from src.services.password_service import PasswordService
 
 router = APIRouter(prefix='/auth', tags=['auth'])
@@ -21,6 +31,26 @@ def build_auth_service(db: Session) -> AuthService:
     PasswordService(),
     JwtService(Env.JWT_SECRET),
     TokenRepository(db)
+  )
+
+
+def build_password_reset_service(db: Session) -> PasswordResetService:
+  mail = MailService(
+    Env.OUTBOX_DIR,
+    smtp_host=Env.SMTP_HOST,
+    smtp_port=Env.SMTP_PORT,
+    smtp_from=Env.SMTP_FROM,
+    smtp_user=Env.SMTP_USER,
+    smtp_password=Env.SMTP_PASSWORD,
+    smtp_starttls=Env.SMTP_STARTTLS
+  )
+
+  return PasswordResetService(
+    UserRepository(db),
+    PasswordResetRepository(db),
+    PasswordService(),
+    mail,
+    Env.FRONTEND_URL
   )
 
 
@@ -53,6 +83,34 @@ def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db
     AuditService(db).log('refresh', outcome='failure', detail=str(e), request=request)
 
     raise HTTPException(status_code=401, detail=str(e))
+
+
+@router.post('/forgot-password', response_model=MessageResponse)
+def forgot_password(body: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
+  # Respuesta idéntica exista o no la cuenta (anti-enumeración de usuarios);
+  # el detalle real queda solo en la auditoría
+  build_password_reset_service(db).request_reset(body.email)
+
+  AuditService(db).log('password:forgot', resource=f'email:{body.email}', request=request)
+
+  return {'message': 'Si el correo está registrado, recibirá un enlace de recuperación'}
+
+
+@router.post('/reset-password', response_model=MessageResponse)
+def reset_password(body: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
+  audit = AuditService(db)
+
+  try:
+    user_id = build_password_reset_service(db).reset_password(body.token, body.new_password)
+
+    audit.log('password:reset', resource=f'user:{user_id}', user_id=user_id, request=request)
+
+    return {'message': 'Contraseña restablecida correctamente'}
+
+  except ValueError as e:
+    audit.log('password:reset', outcome='failure', detail=str(e), request=request)
+
+    raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post('/logout')

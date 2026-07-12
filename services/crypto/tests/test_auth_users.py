@@ -1,17 +1,35 @@
 from conftest import PASSWORD, unique
 
 
+def register_body(username: str, **overrides) -> dict:
+  return {
+    'username': username,
+    'email': f'{username}@test.local',
+    'password': PASSWORD,
+    'name': 'X',
+    **overrides,
+  }
+
+
 def test_register_validations(client, make_user):
   _, _, username = make_user()
 
-  r = client.post('/users/', json={'username': username, 'password': PASSWORD, 'name': 'Otro'})
+  r = client.post('/users/', json=register_body(username, email=f'{unique("u")}@test.local'))
   assert r.status_code == 409
 
-  r = client.post('/users/', json={'username': unique('u'), 'password': 'corta', 'name': 'X'})
+  # email duplicado también se rechaza
+  r = client.post('/users/', json=register_body(unique('u'), email=f'{username}@test.local'))
+  assert r.status_code == 409
+
+  r = client.post('/users/', json=register_body(unique('u'), password='corta'))
+  assert r.status_code == 422
+
+  # email con formato inválido
+  r = client.post('/users/', json=register_body(unique('u'), email='no-es-un-email'))
   assert r.status_code == 422
 
   # la respuesta de registro nunca incluye la contraseña
-  r = client.post('/users/', json={'username': unique('u'), 'password': PASSWORD, 'name': 'X'})
+  r = client.post('/users/', json=register_body(unique('u')))
   assert r.status_code == 201
   assert 'password' not in r.json()
   assert r.json()['role'] == 'firmante'

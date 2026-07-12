@@ -16,6 +16,7 @@ os.environ.update({
   'CA_DIR': f'{_base}/ca',
   'DOCUMENTS_DIR': f'{_base}/docs',
   'CERTS_DIR': f'{_base}/certs',
+  'OUTBOX_DIR': f'{_base}/outbox',
 })
 
 from sqlalchemy import create_engine, event  # noqa: E402
@@ -32,6 +33,7 @@ from src.db.base import Base  # noqa: E402
 import src.models.audit_log  # noqa: E402, F401
 import src.models.certificate  # noqa: E402, F401
 import src.models.document  # noqa: E402, F401
+import src.models.password_reset_token  # noqa: E402, F401
 import src.models.revocation  # noqa: E402, F401
 import src.models.revoked_token  # noqa: E402, F401
 import src.models.user  # noqa: E402, F401
@@ -72,7 +74,12 @@ def make_user(client):
   def _make(role: str = 'firmante'):
     username = unique('user')
 
-    r = client.post('/users/', json={'username': username, 'password': PASSWORD, 'name': 'Test'})
+    r = client.post('/users/', json={
+      'username': username,
+      'email': f'{username}@test.local',
+      'password': PASSWORD,
+      'name': 'Test'
+    })
     assert r.status_code == 201, r.text
     user_id = r.json()['id']
 

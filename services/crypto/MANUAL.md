@@ -145,6 +145,53 @@ Revoca el access token con el que se llama (denylist por `jti` en base de datos)
 
 ```
 
+### POST `/auth/forgot-password`
+
+Inicia la recuperación de contraseña (**público**). Si el email pertenece a una cuenta, se genera un token de un solo uso (válido **15 minutos**, solo se guarda su SHA-256 en BD) y se envía un correo (texto + HTML, plantilla en `src/services/mail_templates.py`) con un enlace a `FRONTEND_URL/restablecer?token=...`. Pedir un token nuevo invalida los anteriores.
+
+El envío depende de la configuración: con `SMTP_HOST` definido sale por SMTP — en el stack Docker apunta a **Mailpit**, cuya bandeja web está en `http://localhost:8025`; en producción se apunta al relay real (`SMTP_USER`/`SMTP_PASSWORD`/`SMTP_STARTTLS=true`). Sin `SMTP_HOST`, el mensaje se escribe como archivo en `OUTBOX_DIR` (modo de los tests).
+
+**Parámetros de entrada** `application/json`
+
+| Campo | Tipo | Requerido | Restricción |
+|-------|------|-----------|-------------|
+| `email` | string | ✓ | formato email, máx. 255 |
+
+**Respuesta exitosa** `200` — **idéntica exista o no la cuenta** (anti-enumeración de usuarios):
+```json
+{
+  "message": "Si el correo está registrado, recibirá un enlace de recuperación"
+}
+
+```
+
+### POST `/auth/reset-password`
+
+Consume un token de recuperación y establece la nueva contraseña (**público**).
+
+**Parámetros de entrada** `application/json`
+
+| Campo | Tipo | Requerido | Restricción |
+|-------|------|-----------|-------------|
+| `token` | string | ✓ | token recibido por correo |
+| `new_password` | string | ✓ | mínimo 8 caracteres |
+
+**Respuesta exitosa** `200`
+```json
+{
+  "message": "Contraseña restablecida correctamente"
+}
+
+```
+
+**Error** `400` — mensaje genérico, sin distinguir el motivo (inexistente, usado o vencido):
+```json
+{
+  "detail": "Token inválido o expirado"
+}
+
+```
+
 ## USERS
 
 ### POST `/users/`
@@ -157,6 +204,7 @@ Crea un nuevo usuario (**registro público**, no requiere token).
 |-------|------|-----------|-------------|
 | `name` | string | ✓ | 1–30 caracteres |
 | `username` | string | ✓ | 3–100 caracteres, único |
+| `email` | string | ✓ | formato email, único (se usa para recuperar la contraseña) |
 | `password` | string | ✓ | mínimo 8 caracteres |
 
 **Respuesta exitosa** `201`
@@ -164,6 +212,7 @@ Crea un nuevo usuario (**registro público**, no requiere token).
 {
   "id": 1,
   "username": "jdoe",
+  "email": "jdoe@example.com",
   "name": "John Doe",
   "role": "firmante"
 }
@@ -177,6 +226,8 @@ Crea un nuevo usuario (**registro público**, no requiere token).
 }
 
 ```
+
+> Cuentas creadas antes de este campo tienen `email: null` y no pueden usar la recuperación de contraseña hasta registrar uno (directamente en la BD).
 
 ### GET `/users/`
 
