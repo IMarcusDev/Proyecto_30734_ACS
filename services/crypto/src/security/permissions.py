@@ -18,7 +18,6 @@ _FIRMANTE = {
   'encrypt:file:own',
   'decrypt:file:own',
   'compute:hash',
-  'read:audit:own',
 }
 
 _ADMIN = _FIRMANTE | {

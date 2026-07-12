@@ -82,19 +82,21 @@ def test_audit_scopes_and_content(client, make_cert, make_user):
   # evento de fallo auditado
   client.post('/auth/', json={'username': ctx['username'], 'password': 'incorrecta'})
 
-  r = client.get('/audit/', headers=ctx['headers'])
-  assert r.status_code == 200 and len(r.json()) > 0
-  assert all(e['user_id'] == ctx['user_id'] for e in r.json())
+  # la auditoría es exclusiva de admin: el firmante no la ve
+  assert client.get('/audit/', headers=ctx['headers']).status_code == 403
 
-  assert client.get('/audit/?all=1', headers=ctx['headers']).status_code == 403
-
-  r = client.get('/audit/?all=1', headers=admin_headers)
+  r = client.get('/audit/', headers=admin_headers)
   assert r.status_code == 200
   logs = r.json()
 
   actions = {e['action'] for e in logs}
   assert {'login', 'create:user', 'issue:cert'} <= actions
   assert any(e['action'] == 'login' and e['outcome'] == 'failure' for e in logs)
+
+  # ?user_id= acota la bitácora a un usuario concreto
+  r = client.get(f'/audit/?user_id={ctx["user_id"]}', headers=admin_headers)
+  assert r.status_code == 200 and len(r.json()) > 0
+  assert all(e['user_id'] == ctx['user_id'] for e in r.json())
 
 
 def test_rate_limit_on_auth(client):

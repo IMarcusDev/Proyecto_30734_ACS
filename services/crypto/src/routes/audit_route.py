@@ -13,18 +13,20 @@ PAGE_SIZE = 100
 
 @router.get('/')
 def list_audit_logs(
-  all: bool = False,
+  user_id: int | None = None,
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
-  """Auditoría propia (read:audit:own); con ?all=1 requiere read:audit:any."""
+  """Auditoría global: función exclusiva de admin (read:audit:any).
+
+  Opcional ?user_id= para acotar la bitácora de un usuario concreto.
+  """
+  require(user, 'read:audit:any')
+
   query = db.query(AuditLog)
 
-  if all:
-    require(user, 'read:audit:any')
-  else:
-    require(user, 'read:audit:own')
-    query = query.filter(AuditLog.user_id == int(user['sub']))
+  if user_id is not None:
+    query = query.filter(AuditLog.user_id == user_id)
 
   return [
     log.to_dict()
