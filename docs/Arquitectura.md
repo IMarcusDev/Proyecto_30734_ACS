@@ -1,8 +1,5 @@
 # Arquitectura y Tecnologías
 
-**Estado:** Borrador v1 — fase de Análisis/Diseño.
-Las decisiones marcadas con **⚑ (revisar)** son puntos abiertos a confirmar con el equipo/profesor.
-
 ---
 
 ## 1. Estilo arquitectónico
@@ -13,7 +10,7 @@ Arquitectura **cliente–servidor** con backend orientado a **microservicios con
 - **Poliglotismo controlado:** Node/NestJS para orquestación de API y Python para los algoritmos criptográficos (Python es obligatorio por la asignatura).
 - **DevSecOps:** cada servicio tiene su propio pipeline de build, test y escaneo.
 
-> **Aclaración importante sobre las VMs:** los microservicios **no** se reparten entre las máquinas virtuales del laboratorio. Todas las máquinas forman un *escenario de seguridad*, no un clúster de despliegue. **Todo el backend corre containerizado en Ubuntu Server** mediante Docker Compose.
+> **Aclaración importante sobre las VMs:** los microservicios **no** se reparten entre las máquinas virtuales del laboratorio. Todas las máquinas forman un _escenario de seguridad_, no un clúster de despliegue. **Todo el backend corre containerizado en Ubuntu Server** mediante Docker Compose.
 
 ---
 
@@ -63,25 +60,23 @@ flowchart TB
     PENTEST -.escaneo.-> TARGET
 ```
 
-**⚑ (revisar) — Granularidad de servicios:** para un equipo de 2–3 personas en 8 semanas, un buen punto medio es **arrancar con 2 servicios** (Gateway NestJS + Crypto/Core Python) y extraer Auth/Docs como servicios separados solo si el tiempo lo permite. La documentación describe el objetivo; la implementación puede empezar más monolítica y evolucionar. Ver **ADR-002**.
-
 ---
 
 ## 3. Stack tecnológico por capa
 
-| Capa | Tecnología | Rol |
-|---|---|---|
-| Frontend | **Nuxt 3 (Vue 3)**, TypeScript, Pinia, Tailwind CSS | Interfaz de usuario, SSR/SPA |
-| API Gateway / BFF | **NestJS** (Node + TypeScript) | Autenticación de borde, orquestación, agregación de respuestas, rate limiting |
-| Servicio criptográfico | **Python + FastAPI** (async, OpenAPI automático) | Hash, AES, RSA, X.509, CA, firma/verificación |
-| Librería cripto | **`cryptography`** (pyca), `bcrypt`, `PyJWT` | Primitivas criptográficas |
-| Base de datos | **PostgreSQL** vía **Supabase (local)** | Usuarios, certificados, revocaciones, auditoría |
-| Almacenamiento | **Supabase Storage** o filesystem del servidor | Documentos, firmas, certificados públicos |
-| Contenedores | **Docker + Docker Compose** | Empaquetado y despliegue |
-| CI/CD | **GitHub Actions** | Build, test, SAST, escaneo |
-| Seguridad ofensiva | **Kali** (Nmap, ZAP, sqlmap, Burp) | Pentest |
+| Capa                   | Tecnología                                          | Rol                                                                           |
+| ---------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Frontend               | **Nuxt 3 (Vue 3)**, TypeScript, Pinia, Tailwind CSS | Interfaz de usuario, SSR/SPA                                                  |
+| API Gateway / BFF      | **NestJS** (Node + TypeScript)                      | Autenticación de borde, orquestación, agregación de respuestas, rate limiting |
+| Servicio criptográfico | **Python + FastAPI** (async, OpenAPI automático)    | Hash, AES, RSA, X.509, CA, firma/verificación                                 |
+| Librería cripto        | **`cryptography`** (pyca), `bcrypt`, `PyJWT`        | Primitivas criptográficas                                                     |
+| Base de datos          | **PostgreSQL** vía **Supabase (local)**             | Usuarios, certificados, revocaciones, auditoría                               |
+| Almacenamiento         | **Supabase Storage** o filesystem del servidor      | Documentos, firmas, certificados públicos                                     |
+| Contenedores           | **Docker + Docker Compose**                         | Empaquetado y despliegue                                                      |
+| CI/CD                  | **GitHub Actions**                                  | Build, test, SAST, escaneo                                                    |
+| Seguridad ofensiva     | **Kali** (Nmap, ZAP, sqlmap, Burp)                  | Pentest                                                                       |
 
-> **Sobre el prototipo Flask actual:** es una base válida. Recomendación: **migrar incrementalmente a FastAPI** para el servicio criptográfico (mejor tipado, OpenAPI que Nest consume directo, async), reutilizando los *services* ya escritos (`CertificateService`, `SignatureService`, `HashService`, `CryptService`), que están bien separados y son portables casi tal cual. Si el tiempo aprieta, **Flask también cumple** y no bloquea nada.
+> **Sobre el prototipo Flask actual:** es una base válida. Recomendación: **migrar incrementalmente a FastAPI** para el servicio criptográfico (mejor tipado, OpenAPI que Nest consume directo, async), reutilizando los _services_ ya escritos (`CertificateService`, `SignatureService`, `HashService`, `CryptService`), que están bien separados y son portables casi tal cual. Si el tiempo aprieta, **Flask también cumple** y no bloquea nada.
 
 ---
 
@@ -197,25 +192,24 @@ sequenceDiagram
 - **Root CA:** se genera una vez (script de bootstrap). Clave privada resguardada en el servidor con permisos restringidos (simulación de HSM); certificado raíz público disponible para descarga.
 - **Emisión:** los certificados de usuario se firman con la clave de la CA (`issuer = Root CA`), reemplazando el autofirmado actual del prototipo.
 - **Validación de confianza:** verificar firma del certificado contra la clave pública de la CA + vigencia + no revocado (consulta a `REVOCATION`).
-- **⚑ (revisar):** ¿una sola CA raíz, o raíz + intermedia? Para el alcance académico, **una Root CA basta**; la intermedia es *stretch goal* que enriquece el marco teórico del artículo.
 
 ---
 
 ## 7. Seguridad transversal
 
-| Aspecto | Implementación |
-|---|---|
-| Transporte | HTTPS/TLS (certificado autofirmado en laboratorio) |
-| AuthN | JWT verificado en el Gateway y en cada servicio (Zero Trust: sin confianza por red) |
-| AuthZ — **RBAC** | Permiso por rol + comprobación de propiedad en la capa de aplicación (ver `Seguridad.md` §3–§4) |
-| AuthZ — **RLS** | Políticas a nivel de fila en PostgreSQL como segunda capa (ver `Seguridad.md` §5) |
-| **Zero Trust** | Verificación explícita por petición, mínimo privilegio, micro-segmentación, service-to-service autenticado (ver `Seguridad.md` §6) |
-| Secretos | `.env` fuera del repo (ya en `.gitignore`), variables inyectadas por Compose; JWT_SECRET fuerte (reemplazar el `123465789` de ejemplo) |
-| Entradas | Validación con Pydantic (Python) y class-validator (Nest); saneo de nombres de archivo |
-| BD | ORM (SQLAlchemy) + consultas parametrizadas; rol de BD **sin `BYPASSRLS`** |
-| CORS | Restringido al origen del frontend |
-| Rate limiting | En el Gateway para login y endpoints sensibles |
-| Claves privadas | De usuario: nunca persistidas en servidor. De CA: resguardadas con permisos mínimos |
+| Aspecto          | Implementación                                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Transporte       | HTTPS/TLS (certificado autofirmado en laboratorio)                                                                                     |
+| AuthN            | JWT verificado en el Gateway y en cada servicio (Zero Trust: sin confianza por red)                                                    |
+| AuthZ — **RBAC** | Permiso por rol + comprobación de propiedad en la capa de aplicación (ver `Seguridad.md` §3–§4)                                        |
+| AuthZ — **RLS**  | Políticas a nivel de fila en PostgreSQL como segunda capa (ver `Seguridad.md` §5)                                                      |
+| **Zero Trust**   | Verificación explícita por petición, mínimo privilegio, micro-segmentación, service-to-service autenticado (ver `Seguridad.md` §6)     |
+| Secretos         | `.env` fuera del repo (ya en `.gitignore`), variables inyectadas por Compose; JWT_SECRET fuerte (reemplazar el `123465789` de ejemplo) |
+| Entradas         | Validación con Pydantic (Python) y class-validator (Nest); saneo de nombres de archivo                                                 |
+| BD               | ORM (SQLAlchemy) + consultas parametrizadas; rol de BD **sin `BYPASSRLS`**                                                             |
+| CORS             | Restringido al origen del frontend                                                                                                     |
+| Rate limiting    | En el Gateway para login y endpoints sensibles                                                                                         |
+| Claves privadas  | De usuario: nunca persistidas en servidor. De CA: resguardadas con permisos mínimos                                                    |
 
 > El detalle completo del modelo de seguridad (matriz RBAC, políticas RLS y controles Zero Trust) está en **`Seguridad.md`**.
 
@@ -242,12 +236,12 @@ Herramientas: **Bandit, ESLint, pip-audit/Safety, npm audit, OWASP Dependency-Ch
 
 ## 9. Despliegue en el laboratorio virtualizado
 
-| VM | Rol | Software |
-|---|---|---|
-| **Ubuntu Server** | Host de la plataforma | Docker + Compose: Nuxt, Nest, Python, Supabase (Postgres/Storage) |
-| **Ubuntu Desktop** | Cliente legítimo | Navegador accediendo a la web; genera tráfico "normal" |
-| **Kali Linux** | Atacante / auditor | Nmap, ZAP, sqlmap, Burp contra Ubuntu Server |
-| **Metasploitable2** | Objetivo vulnerable | Prácticas de escaneo, detección y monitoreo (no forma parte de la app) |
+| VM                  | Rol                   | Software                                                               |
+| ------------------- | --------------------- | ---------------------------------------------------------------------- |
+| **Ubuntu Server**   | Host de la plataforma | Docker + Compose: Nuxt, Nest, Python, Supabase (Postgres/Storage)      |
+| **Ubuntu Desktop**  | Cliente legítimo      | Navegador accediendo a la web; genera tráfico "normal"                 |
+| **Kali Linux**      | Atacante / auditor    | Nmap, ZAP, sqlmap, Burp contra Ubuntu Server                           |
+| **Metasploitable2** | Objetivo vulnerable   | Prácticas de escaneo, detección y monitoreo (no forma parte de la app) |
 
 Red interna host-only/NAT en VirtualBox/VMware para tráfico controlado entre VMs.
 
@@ -269,47 +263,45 @@ Red interna host-only/NAT en VirtualBox/VMware para tráfico controlado entre VM
 └─ security/           # reportes de escaneo, gestión de vulnerabilidades
 ```
 
-**⚑ (revisar):** monorepo (gestión unificada, CI más simple para un equipo pequeño) vs. multi-repo (aislamiento por servicio). Recomendación: **monorepo** con pnpm workspaces para lo JS + carpeta Python independiente.
-
 ---
 
 ## 11. Registro de decisiones arquitectónicas (ADR)
 
 **ADR-001 — Poliglota Nest + Python.**
-*Contexto:* Python es obligatorio; el equipo prefiere Nest para API.
-*Decisión:* Gateway en NestJS + núcleo cripto en Python/FastAPI.
-*Alternativa:* backend 100% Python (FastAPI) — más simple, menos superficie. *Consecuencia:* más complejidad operativa a cambio de mostrar arquitectura moderna y cumplir preferencia del equipo.
+_Contexto:_ Python es obligatorio; el equipo prefiere Nest para API.
+_Decisión:_ Gateway en NestJS + núcleo cripto en Python/FastAPI.
+_Alternativa:_ backend 100% Python (FastAPI) — más simple, menos superficie. _Consecuencia:_ más complejidad operativa a cambio de mostrar arquitectura moderna y cumplir preferencia del equipo.
 
 **ADR-002 — Microservicios evolutivos.**
-*Decisión:* documentar el objetivo en microservicios pero **implementar de forma incremental** (empezar con Gateway + Crypto). *Motivo:* riesgo de sobre-ingeniería en 8 semanas con equipo pequeño.
+_Decisión:_ documentar el objetivo en microservicios pero **implementar de forma incremental** (empezar con Gateway + Crypto). _Motivo:_ riesgo de sobre-ingeniería en 8 semanas con equipo pequeño.
 
 **ADR-003 — Identidad: autenticación propia + RLS por variable de sesión.**
-*Decisión:* **autenticación propia** (bcrypt + JWT, como el prototipo) por su **valor pedagógico**. Para conservar **RLS** con JWT propio, la app fija `SET LOCAL app.current_user_id` / `app.current_user_role` por transacción y las políticas usan `current_setting(...)`. *Alternativa:* Supabase Auth (RLS con `auth.uid()` nativo, menos código, pero abstrae el aprendizaje cripto). Ver `Seguridad.md` §5.2.
+_Decisión:_ **autenticación propia** (bcrypt + JWT, como el prototipo) por su **valor pedagógico**. Para conservar **RLS** con JWT propio, la app fija `SET LOCAL app.current_user_id` / `app.current_user_role` por transacción y las políticas usan `current_setting(...)`. _Alternativa:_ Supabase Auth (RLS con `auth.uid()` nativo, menos código, pero abstrae el aprendizaje cripto). Ver `Seguridad.md` §5.2.
 
 **ADR-006 — Control de acceso en capas (RBAC + RLS).**
-*Decisión:* RBAC en la capa de aplicación (permiso por rol + propiedad) **y** RLS en la capa de datos como defensa en profundidad. La matriz de permisos vive en una única fuente de verdad. Ver `Seguridad.md` §3–§5.
+_Decisión:_ RBAC en la capa de aplicación (permiso por rol + propiedad) **y** RLS en la capa de datos como defensa en profundidad. La matriz de permisos vive en una única fuente de verdad. Ver `Seguridad.md` §3–§5.
 
 **ADR-007 — Zero Trust service-to-service.**
-*Decisión:* ningún servicio confía en otro por estar en la misma red; toda llamada interna se autentica (token de servicio o JWT propagado). mTLS entre contenedores como objetivo Should/Could. Ver `Seguridad.md` §6.2.
+_Decisión:_ ningún servicio confía en otro por estar en la misma red; toda llamada interna se autentica (token de servicio o JWT propagado). mTLS entre contenedores como objetivo Should/Could. Ver `Seguridad.md` §6.2.
 
 **ADR-004 — CA que firma vs. autofirmado.**
-*Decisión:* Root CA que firma los certificados de usuario (reemplaza autofirmado). *Motivo:* cumple mejor el requisito de "CA simulada que firma certificados".
+_Decisión:_ Root CA que firma los certificados de usuario (reemplaza autofirmado). _Motivo:_ cumple mejor el requisito de "CA simulada que firma certificados".
 
 **ADR-005 — Cifrado híbrido para archivos.**
-*Decisión:* AES para el contenido + RSA-OAEP para envolver la clave AES. *Motivo:* cubre a la vez "cifrado de archivos" e "intercambio seguro de claves".
+_Decisión:_ AES para el contenido + RSA-OAEP para envolver la clave AES. _Motivo:_ cubre a la vez "cifrado de archivos" e "intercambio seguro de claves".
 
 ---
 
 ## 12. Evaluación del prototipo actual y ruta de evolución
 
-| Componente actual | Estado | Acción propuesta |
-|---|---|---|
-| `AuthService` / `JwtService` / `PasswordService` | Sólido | Portar; endurecer JWT_SECRET; añadir logout/refresh |
-| `UserService` / `UserRepository` | Incompleto | Añadir **update** y **delete** (cerrar CRUD) |
-| `CertificateService` | Autofirmado | Evolucionar a **emisión firmada por CA** + registro en BD |
-| `SignatureService` | Sólido (RSA-3072 PSS) | Firmar sobre el **hash**; mantener |
-| `CryptService` (Fernet/AES) | No cableado a rutas | Exponer endpoints de cifrado + **cifrado híbrido** |
-| `HashService` | No cableado | Exponer endpoints de integridad |
-| Revocación (borra `.pem`) | Débil | Reemplazar por **CRL/registro** en BD |
-| Auditoría | Ausente | Crear módulo de logging estructurado |
-| Almacenamiento | Filesystem | Mantener o migrar a Supabase Storage |
+| Componente actual                                | Estado                | Acción propuesta                                          |
+| ------------------------------------------------ | --------------------- | --------------------------------------------------------- |
+| `AuthService` / `JwtService` / `PasswordService` | Sólido                | Portar; endurecer JWT_SECRET; añadir logout/refresh       |
+| `UserService` / `UserRepository`                 | Incompleto            | Añadir **update** y **delete** (cerrar CRUD)              |
+| `CertificateService`                             | Autofirmado           | Evolucionar a **emisión firmada por CA** + registro en BD |
+| `SignatureService`                               | Sólido (RSA-3072 PSS) | Firmar sobre el **hash**; mantener                        |
+| `CryptService` (Fernet/AES)                      | No cableado a rutas   | Exponer endpoints de cifrado + **cifrado híbrido**        |
+| `HashService`                                    | No cableado           | Exponer endpoints de integridad                           |
+| Revocación (borra `.pem`)                        | Débil                 | Reemplazar por **CRL/registro** en BD                     |
+| Auditoría                                        | Ausente               | Crear módulo de logging estructurado                      |
+| Almacenamiento                                   | Filesystem            | Mantener o migrar a Supabase Storage                      |

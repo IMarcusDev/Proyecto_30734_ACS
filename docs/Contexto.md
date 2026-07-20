@@ -1,9 +1,8 @@
 # Contexto del Proyecto
 
-**Proyecto:** Plataforma Web Segura de Firma Digital y Validación Criptográfica (nombre en clave: *a definir*, sugerencia: **RúbricaEC** / **SelloDigital**).
+**Proyecto:** Plataforma Web Segura de Firma Digital y Validación Criptográfica (nombre en clave: _a definir_, sugerencia: **RúbricaEC** / **SelloDigital**).
 **Asignatura:** Ingeniería de Seguridad del Software — 7mo semestre, Ingeniería de Software.
 **Modalidad:** Grupo de 2–3 integrantes. Duración 8–10 semanas.
-**Estado del documento:** Borrador v1 — fase de *Planificación y Análisis*.
 
 ---
 
@@ -29,7 +28,7 @@ La motivación pedagógica es integrar, en un solo producto, competencias de arq
 
 > Desarrollar una plataforma web segura utilizando principios de Ingeniería de Software, Criptografía Aplicada y DevSecOps, capaz de generar, firmar, validar y proteger documentos digitales mediante funciones hash, criptografía simétrica y asimétrica, certificados digitales y una Autoridad Certificadora (CA) simulada, implementada en un entorno virtualizado de red controlada en Linux.
 
-*(Tomado del enunciado de la asignatura.)*
+_(Tomado del enunciado de la asignatura.)_
 
 ## 4. Objetivos específicos
 
@@ -50,25 +49,25 @@ La motivación pedagógica es integrar, en un solo producto, competencias de arq
 
 ### 5.1 Dentro del alcance (lo que SÍ se construye)
 
-| Módulo | Incluye |
-|---|---|
-| **Autenticación** | Registro/login, hash de contraseñas (bcrypt), emisión y verificación de JWT, control de sesión. |
-| **Usuarios (CRUD)** | Crear, consultar, actualizar y eliminar (lógica o física). |
-| **CA simulada** | Root CA generada una vez; firma de certificados de usuario; registro de emisión y revocación. |
-| **Certificados (CRUD)** | Emitir, consultar (metadatos + estado), revocar; validación de vigencia y cadena. |
-| **Documentos (CRUD)** | Subir PDF, firmar, verificar, consultar/descargar, eliminar. |
-| **Firma digital** | Firma RSA-PSS sobre el hash del documento; verificación con clave pública del certificado. |
-| **Integridad** | Cálculo y comparación de hash SHA-256; detección de alteraciones. |
-| **Cifrado de archivos** | Cifrado híbrido AES + RSA (empaquetado de clave con RSA-OAEP). |
-| **Auditoría** | Log estructurado de accesos, eventos cripto, errores y validaciones. |
-| **DevSecOps** | Git + CI (GitHub Actions), SAST, escaneo de dependencias/contenedores, pentest desde Kali. |
-| **Portal de verificación** | *(Mejora)* Verificación pública de un documento firmado sin necesidad de autenticarse. |
+| Módulo                     | Incluye                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Autenticación**          | Registro/login, hash de contraseñas (bcrypt), emisión y verificación de JWT, control de sesión. |
+| **Usuarios (CRUD)**        | Crear, consultar, actualizar y eliminar (lógica o física).                                      |
+| **CA simulada**            | Root CA generada una vez; firma de certificados de usuario; registro de emisión y revocación.   |
+| **Certificados (CRUD)**    | Emitir, consultar (metadatos + estado), revocar; validación de vigencia y cadena.               |
+| **Documentos (CRUD)**      | Subir PDF, firmar, verificar, consultar/descargar, eliminar.                                    |
+| **Firma digital**          | Firma RSA-PSS sobre el hash del documento; verificación con clave pública del certificado.      |
+| **Integridad**             | Cálculo y comparación de hash SHA-256; detección de alteraciones.                               |
+| **Cifrado de archivos**    | Cifrado híbrido AES + RSA (empaquetado de clave con RSA-OAEP).                                  |
+| **Auditoría**              | Log estructurado de accesos, eventos cripto, errores y validaciones.                            |
+| **DevSecOps**              | Git + CI (GitHub Actions), SAST, escaneo de dependencias/contenedores, pentest desde Kali.      |
+| **Portal de verificación** | _(Mejora)_ Verificación pública de un documento firmado sin necesidad de autenticarse.          |
 
 ### 5.2 Fuera del alcance (lo que NO se construye)
 
 - **Validez legal real** ni interoperabilidad con las CAs oficiales del Ecuador (Banco Central, Security Data, etc.).
 - Integración con tokens/HSM físicos reales (se **simula** el resguardo de claves).
-- Formatos avanzados de firma embebida legalmente reconocidos (PAdES/XAdES completos) — se puede aproximar como *stretch goal*, no como requisito.
+- Formatos avanzados de firma embebida legalmente reconocidos (PAdES/XAdES completos) — se puede aproximar como _stretch goal_, no como requisito.
 - Alta disponibilidad, balanceo de carga productivo o multi-tenant a escala.
 - App móvil nativa (la web debe ser responsive, pero no hay app nativa).
 
@@ -76,17 +75,15 @@ La motivación pedagógica es integrar, en un solo producto, competencias de arq
 
 ## 6. Referente FIRMAEC y mejoras propuestas
 
-| Aspecto | FIRMAEC (referente) | Nuestra plataforma (propuesta) |
-|---|---|---|
-| Plataforma | App de escritorio (Java), requiere instalación | 100% web, responsive, sin instalación |
-| Origen del certificado | Certificados de CAs acreditadas (token/archivo) | CA simulada propia + emisión en línea |
-| Verificación | Local, dentro de la app | Portal público de verificación por enlace/serial |
-| Firma por lotes | Limitada | Firma de múltiples documentos en una operación *(mejora, opcional)* |
-| Sellado de tiempo | Depende de TSA externa | TSA simulada (RFC 3161 básico) *(mejora, opcional)* |
-| Trazabilidad | Baja visibilidad para el usuario | Panel de auditoría y estado de certificados |
-| Revocación | Gestionada por la CA emisora | Registro/CRL propio con estado consultable |
-
-> **Nota de honestidad académica:** estas "mejoras" son de experiencia y arquitectura en un contexto simulado; no implican equivalencia legal con FIRMAEC.
+| Aspecto                | FIRMAEC (referente)                             | Nuestra plataforma (propuesta)                                      |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| Plataforma             | App de escritorio (Java), requiere instalación  | 100% web, responsive, sin instalación                               |
+| Origen del certificado | Certificados de CAs acreditadas (token/archivo) | CA simulada propia + emisión en línea                               |
+| Verificación           | Local, dentro de la app                         | Portal público de verificación por enlace/serial                    |
+| Firma por lotes        | Limitada                                        | Firma de múltiples documentos en una operación _(mejora, opcional)_ |
+| Sellado de tiempo      | Depende de TSA externa                          | TSA simulada (RFC 3161 básico) _(mejora, opcional)_                 |
+| Trazabilidad           | Baja visibilidad para el usuario                | Panel de auditoría y estado de certificados                         |
+| Revocación             | Gestionada por la CA emisora                    | Registro/CRL propio con estado consultable                          |
 
 ---
 
@@ -94,7 +91,7 @@ La motivación pedagógica es integrar, en un solo producto, competencias de arq
 
 - **Usuario firmante:** se autentica, gestiona sus certificados y firma/cifra documentos.
 - **Verificador (público):** valida un documento firmado sin cuenta (portal de verificación).
-- **Administrador:** gestiona usuarios y supervisa la auditoría *(rol mínimo; puede fusionarse con firmante en v1)*.
+- **Administrador:** gestiona usuarios y supervisa la auditoría _(rol mínimo; puede fusionarse con firmante en v1)_.
 - **Operador de seguridad (equipo):** ejecuta pentest y análisis desde Kali.
 - **CA simulada (componente):** entidad de confianza que firma los certificados.
 
