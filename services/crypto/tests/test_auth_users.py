@@ -17,18 +17,15 @@ def test_register_validations(client, make_user):
   r = client.post('/users/', json=register_body(username, email=f'{unique("u")}@test.local'))
   assert r.status_code == 409
 
-  # email duplicado también se rechaza
   r = client.post('/users/', json=register_body(unique('u'), email=f'{username}@test.local'))
   assert r.status_code == 409
 
   r = client.post('/users/', json=register_body(unique('u'), password='corta'))
   assert r.status_code == 422
 
-  # email con formato inválido
   r = client.post('/users/', json=register_body(unique('u'), email='no-es-un-email'))
   assert r.status_code == 422
 
-  # la respuesta de registro nunca incluye la contraseña
   r = client.post('/users/', json=register_body(unique('u')))
   assert r.status_code == 201
   assert 'password' not in r.json()
@@ -62,7 +59,6 @@ def test_user_crud_own_scope(client, make_user):
   r = client.put(f'/users/{user_id}', json={'name': 'Renombrado'}, headers=headers)
   assert r.status_code == 200 and r.json()['name'] == 'Renombrado'
 
-  # un firmante no toca cuentas ajenas
   assert client.put(f'/users/{other_id}', json={'name': 'x'}, headers=headers).status_code == 403
   assert client.delete(f'/users/{other_id}', headers=headers).status_code == 403
 
@@ -89,10 +85,8 @@ def test_refresh_rotation(client, make_user):
   assert r.status_code == 200
   access2 = r.json()['access_token']
 
-  # el refresh usado queda revocado (rotación)
   assert client.post('/auth/refresh', json={'refresh_token': refresh}).status_code == 401
 
-  # un access token no sirve como refresh
   assert client.post('/auth/refresh', json={'refresh_token': access2}).status_code == 401
 
 

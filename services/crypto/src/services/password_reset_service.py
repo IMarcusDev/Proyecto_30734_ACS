@@ -34,13 +34,11 @@ class PasswordResetService:
     if user is None:
       return
 
-    # Solo el enlace más reciente es válido
     self.reset_repo.invalidate_active_for_user(user.id)
 
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_TTL_MINUTES)
 
-    # En BD solo se guarda el hash: el token en claro viaja únicamente al correo
     self.reset_repo.create(user.id, self._hash(token), expires_at)
 
     link = f'{self.frontend_url}/restablecer?token={token}'
@@ -74,7 +72,6 @@ class PasswordResetService:
     return hashlib.sha256(token.encode()).hexdigest()
 
   def _expired(self, expires_at: datetime) -> bool:
-    # SQLite devuelve datetimes naive; se asumen UTC
     if expires_at.tzinfo is None:
       expires_at = expires_at.replace(tzinfo=timezone.utc)
 

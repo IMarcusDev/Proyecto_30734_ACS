@@ -22,7 +22,6 @@ class PasswordResetToken(Base):
     index=True
   )
 
-  # SHA-256 del token en claro: si la BD se filtra, los tokens no sirven
   token_hash: Mapped[str] = mapped_column(
     String(64),
     unique=True,
@@ -35,7 +34,6 @@ class PasswordResetToken(Base):
     nullable=False
   )
 
-  # Un solo uso: al consumirse se marca en vez de borrarse (trazabilidad)
   used_at: Mapped[datetime | None] = mapped_column(
     DateTime(timezone=True),
     nullable=True

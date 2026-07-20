@@ -49,11 +49,9 @@ def test_forgot_password_anti_enumeration(client, make_user):
   known = client.post('/auth/forgot-password', json={'email': f'{username}@test.local'})
   unknown = client.post('/auth/forgot-password', json={'email': 'nadie@test.local'})
 
-  # misma respuesta exista o no la cuenta
   assert known.status_code == unknown.status_code == 200
   assert known.json() == unknown.json() == {'message': GENERIC_MESSAGE}
 
-  # pero solo la cuenta real recibe correo
   assert len(outbox_files()) == before + 1
 
 
@@ -71,7 +69,6 @@ def test_reset_flow_end_to_end(client, make_user):
   r = client.post('/auth/reset-password', json={'token': token, 'new_password': NEW_PASSWORD})
   assert r.status_code == 200, r.text
 
-  # la contraseña anterior deja de servir; la nueva permite ingresar
   assert client.post('/auth/', json={'username': username, 'password': PASSWORD}).status_code == 401
   assert client.post('/auth/', json={'username': username, 'password': NEW_PASSWORD}).status_code == 200
 
@@ -84,7 +81,6 @@ def test_reset_token_single_use(client, make_user):
   assert client.post('/auth/reset-password',
                      json={'token': token, 'new_password': NEW_PASSWORD}).status_code == 200
 
-  # reutilizar el token consumido falla con mensaje genérico
   r = client.post('/auth/reset-password', json={'token': token, 'new_password': 'otra-clave-789'})
   assert r.status_code == 400
   assert r.json()['detail'] == 'Token inválido o expirado'
@@ -106,11 +102,9 @@ def test_new_request_invalidates_previous_token(client, make_user):
 def test_reset_rejects_invalid_and_expired_tokens(client, make_user):
   _, _, username = make_user()
 
-  # token inexistente
   r = client.post('/auth/reset-password', json={'token': 'x' * 43, 'new_password': NEW_PASSWORD})
   assert r.status_code == 400
 
-  # token real pero expirado (se vence directamente en la BD)
   token = request_reset(client, f'{username}@test.local')
 
   from src.models.password_reset_token import PasswordResetToken

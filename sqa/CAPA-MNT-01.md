@@ -19,17 +19,17 @@ documentado de responsabilidades por capa y de manejo de errores de dominio.
 
 ## 2. Acciones definidas
 
-| Ítem | No conf. | Acción correctiva | Archivos previstos |
-|---|---|---|---|
-| MNT-01 | NC-01 | Extraer `DocumentSigningService` que encapsule la política de firma; la ruta queda como adaptador HTTP + auditoría. | `services/document_signing_service.py` (nuevo), `routes/document_route.py` |
-| MNT-02 | NC-02 | Excepciones de dominio + *exception handlers* de FastAPI; retirar `try/except`/`HTTPException` repetidos. | `src/errors.py` (nuevo), `main.py`, `routes/*` |
-| MNT-03 | NC-03 | Unificar la construcción de servicios en proveedores coherentes; una instancia por petición. | `routes/*` (helpers `build_*`) |
-| MNT-04 | NC-04 | Enums/constantes para estados, roles y acciones de auditoría. | `src/constants.py` (nuevo) y usos |
-| MNT-05 | NC-05 | Capturar excepciones JWT específicas y responder mensaje genérico; detalle solo en log/auditoría. | `security/dependencies.py`, `routes/auth_route.py` |
+| Ítem   | No conf. | Acción correctiva                                                                                                   | Archivos previstos                                                         |
+| ------ | -------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| MNT-01 | NC-01    | Extraer `DocumentSigningService` que encapsule la política de firma; la ruta queda como adaptador HTTP + auditoría. | `services/document_signing_service.py` (nuevo), `routes/document_route.py` |
+| MNT-02 | NC-02    | Excepciones de dominio + _exception handlers_ de FastAPI; retirar `try/except`/`HTTPException` repetidos.           | `src/errors.py` (nuevo), `main.py`, `routes/*`                             |
+| MNT-03 | NC-03    | Unificar la construcción de servicios en proveedores coherentes; una instancia por petición.                        | `routes/*` (helpers `build_*`)                                             |
+| MNT-04 | NC-04    | Enums/constantes para estados, roles y acciones de auditoría.                                                       | `src/constants.py` (nuevo) y usos                                          |
+| MNT-05 | NC-05    | Capturar excepciones JWT específicas y responder mensaje genérico; detalle solo en log/auditoría.                   | `security/dependencies.py`, `routes/auth_route.py`                         |
 
 ## 3. Acción preventiva
 
-Documentar en `CLAUDE.md`/`docs` la convención "**controladores delgados + excepciones de dominio**"
+Documentar en `docs` la convención "**controladores delgados + excepciones de dominio**"
 para que futuros endpoints no reintroduzcan la duplicación (evita recurrencia — NC-01/NC-02).
 
 ## 4. Plan de implementación y verificación de eficacia
@@ -40,7 +40,7 @@ para que futuros endpoints no reintroduzcan la duplicación (evita recurrencia �
    tras cada paso.
 4. **Criterio de eficacia:** suite en verde sin regresiones (≥ 44), `ruff` limpio, Bandit sin
    nuevos hallazgos, y las rutas afectadas reducidas a orquestación mínima.
-5. Actualizar `MANUAL.md`/`CLAUDE.md` si cambia algún contrato (no se espera cambio de API).
+5. Actualizar `MANUAL.md` si cambia algún contrato (no se espera cambio de API).
 6. Abrir PR `maintenance → main`; el equipo revisa y realiza el **merge manual**.
 7. SQA verifica el cierre y solo entonces arranca Mantenimiento 2 sobre `main` actualizado.
 

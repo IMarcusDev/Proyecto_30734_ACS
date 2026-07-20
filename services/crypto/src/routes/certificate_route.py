@@ -24,13 +24,11 @@ from src.services.signature_service import SignatureService
 router = APIRouter(prefix='/cert', tags=['certificates'])
 
 
-# Ancla de confianza pública: cualquiera puede descargar el certificado de la CA
 @router.get('/ca')
 def get_ca_certificate():
   return {'ca_certificate': CaService().certificate_pem()}
 
 
-# Registro CRL público: estado de revocación consultable sin autenticación
 @router.get('/crl', response_model=list[CrlEntry])
 def get_crl(db: Session = Depends(get_db)):
   set_rls_context(db, None, Role.SERVICE)
@@ -93,7 +91,6 @@ def issue_certificate(
 
   cert_pem = certificate.public_bytes(serialization.Encoding.PEM).decode()
 
-  # La clave privada se entrega una única vez y no se persiste en el servidor
   private_key_pem = private_key.private_bytes(
     encoding=serialization.Encoding.PEM,
     format=serialization.PrivateFormat.PKCS8,
@@ -158,7 +155,6 @@ def revoke_certificate(
 ):
   record = get_certificate_record_or_404(db, serial)
 
-  # El titular revoca lo suyo; admin puede revocar cualquiera (revoke:cert:any)
   require_owner_or(user, record.user_id, 'revoke:cert')
 
   if record.status == CertStatus.REVOKED:

@@ -39,13 +39,11 @@ class AuthService:
     if self.token_repo.is_revoked(payload['jti']):
       raise ValueError('Token revocado')
 
-    # El rol se relee de la BD: un cambio de rol invalida el claim anterior
     user = self.user_repo.get_by_id(int(payload['sub']))
 
     if user is None:
       raise ValueError('Invalid credentials')
 
-    # Rotación: el refresh usado queda revocado y se emite un par nuevo
     self._revoke_payload(payload)
 
     return {

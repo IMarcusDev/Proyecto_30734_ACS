@@ -16,8 +16,6 @@ class StampPlacement(BaseModel):
 class DocumentSignRequest(BaseModel):
   private_key: str
   certificate_serial: str = Field(min_length=3)
-  # Si se envía, se incrusta en el PDF el sello visual (QR + firmante)
-  # antes de calcular el hash que se firma
   stamp: StampPlacement | None = None
 
 
@@ -53,5 +51,4 @@ class VerifyResponse(BaseModel):
   integrity_ok: bool
   signature_valid: bool
   certificate: VerifyCertificateInfo | None = None
-  # válido solo si la firma verifica y el certificado sigue siendo válido
   is_valid: bool

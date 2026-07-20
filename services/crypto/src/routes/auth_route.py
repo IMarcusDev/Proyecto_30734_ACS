@@ -80,7 +80,6 @@ def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db
   try:
     return build_auth_service(db).refresh(body.refresh_token)
 
-  # El detalle real queda solo en la auditoría; el cliente recibe un mensaje genérico (NC-05)
   except (jwt.PyJWTError, ValueError) as e:
     AuditService(db).log('refresh', outcome='failure', detail=str(e), request=request)
 
@@ -89,8 +88,6 @@ def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db
 
 @router.post('/forgot-password', response_model=MessageResponse)
 def forgot_password(body: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
-  # Respuesta idéntica exista o no la cuenta (anti-enumeración de usuarios);
-  # el detalle real queda solo en la auditoría
   build_password_reset_service(db).request_reset(body.email)
 
   AuditService(db).log('password:forgot', resource=f'email:{body.email}', request=request)

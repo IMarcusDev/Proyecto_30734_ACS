@@ -12,13 +12,11 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Referrer-Policy': 'no-referrer',
 };
 
-// Rate limiting básico en el borde para /auth (fuerza bruta)
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT_REQUESTS = 20;
 const rateBuckets = new Map<string, number[]>();
 
 async function bootstrap() {
-  // Sin body parser: el gateway reenvía el cuerpo crudo (incluye multipart)
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });

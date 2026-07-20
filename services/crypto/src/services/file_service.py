@@ -17,7 +17,6 @@ class FileService:
     dir = Path(path).resolve()
     file_path = (dir / file_name).resolve()
 
-    # Evita path traversal: el archivo debe quedar dentro del directorio base
     if not file_path.is_relative_to(dir):
       raise ValueError('Invalid filename')
 

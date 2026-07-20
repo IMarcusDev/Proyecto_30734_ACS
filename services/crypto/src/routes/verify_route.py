@@ -18,13 +18,11 @@ from src.services.file_service import FileService
 from src.services.hash_service import HashService
 from src.services.signature_service import SignatureService
 
-# Portal público de verificación: no requiere autenticación (mejora vs FIRMAEC)
 router = APIRouter(prefix='/verify', tags=['verification'])
 
 
 @router.get('/{document_id}', response_model=VerifyResponse)
 def verify_document(document_id: int, request: Request, db: Session = Depends(get_db)):
-  # Lectura pública controlada: las políticas RLS permiten SELECT al rol 'service'
   set_rls_context(db, None, Role.SERVICE)
 
   document = DocumentRepository(db).get_by_id(document_id)

@@ -27,7 +27,6 @@ def test_upload_registers_hash_and_owner(client, make_cert):
   assert r.status_code == 200
   assert r.json()['sha256'] == hashlib.sha256(PDF).hexdigest()
 
-  # nombre duplicado
   r = client.post(
     '/document/upload',
     files={'file': (f'{name}.pdf', PDF, 'application/pdf')},
@@ -57,7 +56,6 @@ def test_sign_requires_matching_key_and_own_valid_cert(client, make_cert):
   other = make_cert()
   name, _ = upload(client, ctx)
 
-  # certificado ajeno
   r = client.post(
     f'/document/{name}/sign',
     json={'private_key': ctx['private_key'], 'certificate_serial': other['serial']},
@@ -65,7 +63,6 @@ def test_sign_requires_matching_key_and_own_valid_cert(client, make_cert):
   )
   assert r.status_code == 403
 
-  # clave que no corresponde al certificado: rechaza y no deja .sig huérfano
   r = client.post(
     f'/document/{name}/sign',
     json={'private_key': other['private_key'], 'certificate_serial': ctx['serial']},
@@ -74,7 +71,6 @@ def test_sign_requires_matching_key_and_own_valid_cert(client, make_cert):
   assert r.status_code == 400
   assert not os.path.exists(f'{STORAGE}/docs/{name}.sig')
 
-  # certificado revocado
   client.delete(f'/cert/{ctx["serial"]}', headers=ctx['headers'])
   r = client.post(
     f'/document/{name}/sign',
@@ -88,7 +84,6 @@ def test_sign_and_public_verification(client, make_cert):
   ctx = make_cert()
   name, doc_id = upload(client, ctx)
 
-  # sin firmar
   r = client.get(f'/verify/{doc_id}')
   assert r.status_code == 200
   assert r.json()['signed'] is False and r.json()['is_valid'] is False
@@ -101,7 +96,6 @@ def test_sign_and_public_verification(client, make_cert):
   assert r.status_code == 200
   assert r.json()['sha256'] == hashlib.sha256(PDF).hexdigest()
 
-  # portal público: sin autenticación
   r = client.get(f'/verify/{doc_id}')
   body = r.json()
   assert body['is_valid'] and body['integrity_ok'] and body['signature_valid']
@@ -143,7 +137,6 @@ def test_revoked_certificate_invalidates_verification(client, make_cert):
   client.delete(f'/cert/{ctx["serial"]}?reason=prueba', headers=ctx['headers'])
 
   body = client.get(f'/verify/{doc_id}').json()
-  # la firma sigue verificando, pero el certificado ya no es confiable
   assert body['signature_valid'] is True
   assert body['certificate']['status'] == 'revoked'
   assert body['is_valid'] is False

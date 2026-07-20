@@ -1,6 +1,5 @@
 from pydantic import BaseModel, Field
 
-# Validación básica de email sin dependencia extra (email-validator)
 EMAIL_PATTERN = r'^[^@\s]+@[^@\s]+\.[^@\s]+$'
 
 

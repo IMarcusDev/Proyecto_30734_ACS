@@ -1,8 +1,5 @@
-# Plantillas de correo (asunto, texto plano y HTML). El texto plano siempre
-# acompaña al HTML: es el fallback de clientes sin soporte y lo que se escribe
-# en el outbox simulado. Estilos inline: los clientes de correo no cargan CSS.
 
-INK = '#1a2f6e'      # azul ultramar (UI_DESIGN_SYSTEM "Tinta y Sello")
+INK = '#1a2f6e'
 PAPER = '#f6f4ee'
 TEXT = '#232323'
 MUTED = '#6b6b6b'

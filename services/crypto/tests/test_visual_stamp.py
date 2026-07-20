@@ -58,22 +58,18 @@ def test_stamped_sign_embeds_seal_and_stays_verifiable(client, make_cert):
   body = r.json()
   assert body['stamped'] is True
 
-  # El PDF cambió (sello incrustado) y el hash firmado es el del PDF sellado
   stamped = open(f'{STORAGE}/docs/{name}.pdf', 'rb').read()
   assert stamped != original
   assert body['sha256'] == hashlib.sha256(stamped).hexdigest()
   assert body['sha256'] != hashlib.sha256(original).hexdigest()
 
-  # El sello contiene los textos del formato FIRMAEC y el nombre del firmante
   text = PdfReader(io.BytesIO(stamped)).pages[0].extract_text()
   assert 'Firmado electrónicamente por' in text
   assert ctx['username'].upper() in text
 
-  # El hash registrado se actualizó: la verificación pública sigue siendo válida
   v = client.get(f'/verify/{doc_id}').json()
   assert v['integrity_ok'] and v['signature_valid'] and v['is_valid']
 
-  # El metadato refleja el hash del PDF sellado
   meta = client.get(f'/document/{name}.pdf?meta=1', headers=ctx['headers']).json()
   assert meta['sha256'] == body['sha256']
 
@@ -87,7 +83,6 @@ def test_stamp_page_out_of_range_leaves_document_intact(client, make_cert):
   assert r.status_code == 400
   assert 'fuera de rango' in r.json()['detail']
 
-  # Nada se escribió: ni PDF modificado ni .sig huérfano
   assert open(f'{STORAGE}/docs/{name}.pdf', 'rb').read() == original
   assert not os.path.exists(f'{STORAGE}/docs/{name}.sig')
 
@@ -121,7 +116,6 @@ def test_wrong_key_with_stamp_writes_nothing(client, make_cert):
   )
   assert r.status_code == 400
 
-  # El PDF no fue sellado ni quedó firma huérfana
   assert open(f'{STORAGE}/docs/{name}.pdf', 'rb').read() == original
   assert not os.path.exists(f'{STORAGE}/docs/{name}.sig')
 

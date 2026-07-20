@@ -2,12 +2,8 @@ from sqlalchemy import text
 
 from src.db.conn import engine
 
-# Políticas RLS (Seguridad.md §5.3, RS-12): certificates, documents, audit_logs.
-# El rol 'service' lo usa la app para lecturas públicas controladas
-# (portal de verificación y CRL) sin usuario autenticado.
 
 RLS_STATEMENTS = [
-  # --- certificates
   'ALTER TABLE certificates ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE certificates FORCE ROW LEVEL SECURITY',
   'DROP POLICY IF EXISTS cert_own ON certificates',
@@ -21,7 +17,6 @@ RLS_STATEMENTS = [
   """CREATE POLICY cert_service_read ON certificates FOR SELECT
      USING (current_setting('app.current_user_role', true) = 'service')""",
 
-  # --- documents
   'ALTER TABLE documents ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE documents FORCE ROW LEVEL SECURITY',
   'DROP POLICY IF EXISTS doc_own ON documents',
@@ -35,7 +30,6 @@ RLS_STATEMENTS = [
   """CREATE POLICY doc_service_read ON documents FOR SELECT
      USING (current_setting('app.current_user_role', true) = 'service')""",
 
-  # --- audit_logs: cualquiera inserta; lectura propia o admin
   'ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY',
   'DROP POLICY IF EXISTS audit_insert ON audit_logs',
@@ -47,7 +41,6 @@ RLS_STATEMENTS = [
        OR current_setting('app.current_user_role', true) IN ('admin', 'auditor')
      )""",
 
-  # --- revocations: siguen al certificado (lectura pública para la CRL)
   'ALTER TABLE revocations ENABLE ROW LEVEL SECURITY',
   'ALTER TABLE revocations FORCE ROW LEVEL SECURITY',
   'DROP POLICY IF EXISTS revocation_read ON revocations',

@@ -43,9 +43,6 @@ class Env:
   DOCUMENTS_DIR = os.getenv('DOCUMENTS_DIR', 'documents')
   CERTS_DIR = os.getenv('CERTS_DIR', 'certs')
 
-  # Correo: con SMTP_HOST definido se envía por SMTP (Mailpit en desarrollo,
-  # relay real en producción); sin él, fallback a archivos en OUTBOX_DIR.
-  # Los enlaces de recuperación apuntan a FRONTEND_URL.
   SMTP_HOST = os.getenv('SMTP_HOST', '')
   SMTP_PORT = int(os.getenv('SMTP_PORT', '1025'))
   SMTP_FROM = os.getenv('SMTP_FROM', 'no-reply@sellodigital.local')
@@ -55,11 +52,8 @@ class Env:
   OUTBOX_DIR = os.getenv('OUTBOX_DIR', './storage/outbox')
   FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:3001')
 
-  # Zero Trust (RS-14): si se define, toda petición debe traer X-Service-Token.
-  # Vacío = servicio expuesto directamente (desarrollo sin gateway).
   SERVICE_TOKEN = os.getenv('SERVICE_TOKEN', '')
 
-  # CA simulada: la clave privada se cifra en disco (simulación de HSM)
   CA_DIR = os.getenv('CA_DIR', './storage/ca')
   CA_KEY_PASSWORD = required_secret('CA_KEY_PASSWORD', 16)
   CA_COMMON_NAME = os.getenv('CA_COMMON_NAME', 'Root CA Simulada ISSW')

@@ -69,7 +69,7 @@ jobs:
         run: npm audit --audit-level=high
 
   build-gateway:
-    name: Build gateway (tsc)
+    name: Build & test gateway
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +82,9 @@ jobs:
       - name: Compilar TypeScript
         working-directory: gateway
         run: npm run build
+      - name: Ejecutar pruebas (vitest)
+        working-directory: gateway
+        run: npm test
 
   build-frontend:
     name: Build frontend (nuxt)

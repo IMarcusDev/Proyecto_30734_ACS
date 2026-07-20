@@ -34,8 +34,6 @@ export class JwtGuard implements CanActivate {
       );
     }
 
-    // La denylist de logout vive en el servicio cripto, que re-verifica el
-    // token (defensa en profundidad): el borde solo corta lo evidentemente inválido.
     return true;
   }
 }
