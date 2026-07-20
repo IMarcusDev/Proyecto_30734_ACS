@@ -2,10 +2,11 @@ import hmac
 import time
 from collections import defaultdict, deque
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from src.config.dotenv import Env
+from src.errors import DomainError
 
 from src.routes.audit_route import router as audit_router
 from src.routes.auth_route import router as auth_router
@@ -41,6 +42,34 @@ SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
 }
+
+
+# --- Traducción centralizada de errores de dominio a HTTP (NC-02) ---
+
+def _error_response(status_code: int, detail: str) -> JSONResponse:
+  return JSONResponse(
+    status_code=status_code,
+    content={'detail': detail},
+    headers=SECURITY_HEADERS
+  )
+
+
+@app.exception_handler(DomainError)
+async def _domain_error_handler(request: Request, exc: DomainError):
+  return _error_response(exc.status_code, str(exc))
+
+
+@app.exception_handler(ValueError)
+async def _value_error_handler(request: Request, exc: ValueError):
+  # Entradas inválidas de la capa de servicios (p. ej. saneo de nombres, sello
+  # fuera de rango) se reportan de forma uniforme como 400
+  return _error_response(400, str(exc))
+
+
+@app.exception_handler(FileNotFoundError)
+async def _file_not_found_handler(request: Request, exc: FileNotFoundError):
+  return _error_response(404, str(exc))
+
 
 # Rate limiting básico en memoria para /auth (fuerza bruta de credenciales)
 RATE_WINDOW_SECONDS = 60

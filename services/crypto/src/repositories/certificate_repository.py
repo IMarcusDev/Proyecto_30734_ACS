@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from src.constants import CertStatus
 from src.models.certificate import Certificate
 from src.models.revocation import Revocation
 
@@ -58,7 +59,7 @@ class CertificateRepository:
       revoked_at=datetime.now(timezone.utc)
     )
 
-    certificate.status = 'revoked'
+    certificate.status = CertStatus.REVOKED
 
     self.db.add(revocation)
     self.db.commit()

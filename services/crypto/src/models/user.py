@@ -1,6 +1,7 @@
 from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from src.constants import Role
 from src.db.base import Base
 
 
@@ -41,7 +42,7 @@ class User(Base):
   role: Mapped[str] = mapped_column(
     String(20),
     nullable=False,
-    default='firmante'
+    default=Role.FIRMANTE
   )
 
   def to_dict(self):

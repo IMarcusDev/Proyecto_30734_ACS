@@ -1,3 +1,4 @@
+from src.errors import ConflictError, NotFoundError
 from src.models.user import User
 from src.repositories.user_repository import UserRepository
 from src.services.password_service import PasswordService
@@ -18,10 +19,10 @@ class UserService:
     existing_user = self.user_repo.get_by_username(username)
 
     if existing_user:
-      raise ValueError('Username already exists')
+      raise ConflictError('Username already exists')
 
     if email is not None and self.user_repo.get_by_email(email):
-      raise ValueError('Email already exists')
+      raise ConflictError('Email already exists')
 
     return self.user_repo.create(
       username,
@@ -34,7 +35,7 @@ class UserService:
     user = self.user_repo.get_by_id(id)
 
     if user is None:
-      raise LookupError(f'No se ha encontrado el usuario de id {id}')
+      raise NotFoundError(f'No se ha encontrado el usuario de id {id}')
 
     password_hash = (
       self.password_serv.hash_password(password)
@@ -48,6 +49,6 @@ class UserService:
     user = self.user_repo.get_by_id(id)
 
     if user is None:
-      raise LookupError(f'No se ha encontrado el usuario de id {id}')
+      raise NotFoundError(f'No se ha encontrado el usuario de id {id}')
 
     self.user_repo.delete(user)

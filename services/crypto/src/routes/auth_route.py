@@ -1,3 +1,4 @@
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -79,10 +80,11 @@ def refresh(body: RefreshRequest, request: Request, db: Session = Depends(get_db
   try:
     return build_auth_service(db).refresh(body.refresh_token)
 
-  except Exception as e:
+  # El detalle real queda solo en la auditoría; el cliente recibe un mensaje genérico (NC-05)
+  except (jwt.PyJWTError, ValueError) as e:
     AuditService(db).log('refresh', outcome='failure', detail=str(e), request=request)
 
-    raise HTTPException(status_code=401, detail=str(e))
+    raise HTTPException(status_code=401, detail='Token inválido o expirado')
 
 
 @router.post('/forgot-password', response_model=MessageResponse)

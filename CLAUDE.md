@@ -75,3 +75,4 @@ The `docs/*.md` files are design documents describing where the project is heade
 
 - Python uses **2-space indentation** throughout — match it.
 - Known intentional weakness to fix, not replicate: the example `JWT_SECRET=123465789` is a placeholder; real secrets live only in `.env` (gitignored).
+- **Controladores delgados + excepciones de dominio** (acción preventiva SQA, `sqa/CAPA-MNT-01.md`): las rutas orquestan mínimamente y delegan la regla de negocio en la capa de servicios (p. ej. `DocumentSigningService`). Para errores, los servicios lanzan las excepciones de `src/errors.py` (`NotFoundError` 404, `ConflictError` 409, `ValidationError` 400, `ForbiddenError` 403, `AuthError` 401) y los *exception handlers* de `main.py` las traducen a `{"detail": ...}`; **no** repitas bloques `try/except`/`HTTPException` en cada endpoint. Usa las constantes de `src/constants.py` (`CertStatus`, `Role`) en vez de literales de estado/rol.

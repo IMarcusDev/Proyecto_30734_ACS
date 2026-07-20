@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from src.config.dotenv import Env
+from src.constants import Role
 from src.db.conn import get_db
 from src.repositories.certificate_repository import CertificateRepository
 from src.repositories.document_repository import DocumentRepository
@@ -24,7 +25,7 @@ router = APIRouter(prefix='/verify', tags=['verification'])
 @router.get('/{document_id}', response_model=VerifyResponse)
 def verify_document(document_id: int, request: Request, db: Session = Depends(get_db)):
   # Lectura pública controlada: las políticas RLS permiten SELECT al rol 'service'
-  set_rls_context(db, None, 'service')
+  set_rls_context(db, None, Role.SERVICE)
 
   document = DocumentRepository(db).get_by_id(document_id)
 
