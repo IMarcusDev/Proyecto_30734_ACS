@@ -1,6 +1,4 @@
 <script setup lang="ts">
-// La evidencia como material (UI_DESIGN_SYSTEM §7.3): mono agrupada de 8,
-// truncado medio con valor completo accesible y copiado con feedback.
 const props = defineProps<{ value: string; truncate?: boolean }>()
 
 const copied = ref(false)
@@ -11,7 +9,6 @@ const display = computed(() => {
 
   if (props.truncate && v.length > 20) return `${v.slice(0, 8)}…${v.slice(-8)}`
 
-  // Agrupar de 8 en 8 para lectura y comparación
   return v.replace(/(.{8})(?=.)/g, '$1 ')
 })
 

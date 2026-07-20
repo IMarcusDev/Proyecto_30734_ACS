@@ -1,6 +1,4 @@
 <script setup lang="ts">
-// Portal público de verificación (UI_DESIGN_SYSTEM §11.3): la única superficie
-// de registro "brand". Guilloché + tarjeta de vidrio + ceremonia del sello.
 interface VerifyResult {
   document_id: number
   filename: string
@@ -102,7 +100,6 @@ const CERT_DESC: Record<string, string> = {
               </template>
             </p>
 
-            <!-- Los tres chequeos, en lenguaje llano -->
             <div class="check-item check-reveal" style="--i: 0">
               <StatusBadge :status="result.integrity_ok ? 'valid' : 'invalid'" />
               <div class="check-text">
@@ -140,7 +137,6 @@ const CERT_DESC: Record<string, string> = {
               </div>
             </div>
 
-            <!-- Evidencia técnica plegada: primero el veredicto, después el detalle -->
             <details class="evidence">
               <summary>
                 <AppIcon name="chevron-down" :size="16" />
@@ -166,7 +162,6 @@ const CERT_DESC: Record<string, string> = {
         </div>
       </template>
 
-      <!-- Esqueleto que reserva el espacio del veredicto -->
       <div v-else class="verdict-card" aria-hidden="true">
         <div class="skeleton" style="height: 148px; border-radius: 0" />
         <div style="padding: 20px 28px; display: grid; gap: 12px">

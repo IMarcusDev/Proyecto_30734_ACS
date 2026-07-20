@@ -22,12 +22,10 @@ const dragging = ref(false)
 const busy = ref(false)
 const query = ref('')
 
-// Ceremonia de firma (UI_DESIGN_SYSTEM §11.2): documento → certificado → clave → sello
 const signing = ref<DocItem | null>(null)
 const selectedSerial = ref('')
 const privateKeyPem = ref('')
 
-// Sello visual (estilo FIRMAEC): QR + firmante incrustados en el PDF
 const includeStamp = ref(true)
 const stampPlacement = ref<{ page: number; x: number; y: number; width: number } | null>(null)
 const signingBlob = ref<Blob | null>(null)
@@ -94,7 +92,6 @@ async function startSign(doc: DocItem) {
   try {
     signingBlob.value = await api<Blob>(`/document/${doc.filename}`, { responseType: 'blob' })
   } catch {
-    // Sin vista previa se puede firmar igual, solo que sin sello visual
     includeStamp.value = false
     toast.info('No se pudo cargar la vista previa: se firmará sin sello visual')
   }
@@ -200,7 +197,6 @@ onMounted(load)
       </div>
     </header>
 
-    <!-- Resumen antes del detalle -->
     <section class="kpis kpis-3" aria-label="Resumen de documentos">
       <div class="kpi ok">
         <span class="kpi-icon"><AppIcon name="pen" :size="20" /></span>
@@ -226,7 +222,6 @@ onMounted(load)
     </section>
 
     <div class="page-grid">
-      <!-- Zona principal: ceremonia de firma (necesita ancho para el sello) + tabla -->
       <section aria-label="Lista de documentos">
         <section v-if="signing" class="card" style="border-color: var(--accent)" aria-labelledby="sign-title">
           <div class="row" style="margin-bottom: 4px">
@@ -383,7 +378,6 @@ onMounted(load)
         </div>
       </section>
 
-      <!-- Carril: subida + guía del flujo -->
       <aside class="rail" aria-label="Acciones y contexto">
         <section class="card" aria-labelledby="upload-title">
           <div class="row" style="margin-bottom: 4px">

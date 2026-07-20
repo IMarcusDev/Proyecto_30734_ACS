@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// Patrón de UI_DESIGN §9: siempre color + icono + etiqueta de texto
 const props = defineProps<{ status: string }>()
 
 const MAP: Record<string, { cls: string; icon: string; label: string }> = {

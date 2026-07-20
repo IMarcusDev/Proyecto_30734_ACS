@@ -20,13 +20,11 @@ const users = ref<UserRow[]>([])
 const loading = ref(true)
 const query = ref('')
 
-// KPIs de auditoría: solo necesitamos los totales para el panel
 const auditTotal = ref(0)
 const auditFailures = ref(0)
 
 const busyRole = ref<number | null>(null)
 
-// Ceremonia de borrado con fricción: se escribe el usuario para confirmar (§11.4)
 const deleting = ref<UserRow | null>(null)
 const deleteChallenge = ref('')
 const deleteBusy = ref(false)
@@ -120,7 +118,6 @@ onMounted(load)
       </div>
     </header>
 
-    <!-- Resumen antes del detalle -->
     <section class="kpis" aria-label="Resumen del sistema">
       <div class="kpi">
         <span class="kpi-icon"><AppIcon name="shield" :size="20" /></span>
@@ -158,7 +155,6 @@ onMounted(load)
       </NuxtLink>
     </div>
 
-    <!-- Ceremonia de borrado: acción irreversible con confirmación explícita -->
     <section v-if="deleting" class="card danger-panel" aria-labelledby="del-title">
       <h2 id="del-title">Eliminar usuario {{ deleting.username }}</h2>
       <p class="secondary small">

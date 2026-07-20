@@ -10,11 +10,9 @@ const certs = ref<CertItem[]>([])
 const encrypting = ref(false)
 const decrypting = ref(false)
 
-// cifrar
 const encryptFile = ref<File | null>(null)
 const targetSerial = ref('')
 
-// descifrar
 const envelopeText = ref('')
 const privateKeyPem = ref('')
 

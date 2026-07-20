@@ -23,7 +23,7 @@ class MailService:
     smtp_port: int = 1025,
     smtp_from: str = 'no-reply@sellodigital.local',
     smtp_user: str = '',
-    smtp_password: str = '',
+    smtp_password: str = '',  # nosec B107 - default vacío = SMTP sin auth, no es credencial hardcodeada
     smtp_starttls: bool = False
   ) -> None:
     self.outbox_dir = outbox_dir

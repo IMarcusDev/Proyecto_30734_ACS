@@ -5,11 +5,9 @@ interface Toast {
 }
 
 const toasts = ref<Toast[]>([])
-// Auto-descarte pausable en hover (UI_DESIGN_SYSTEM §9.2)
 const timers = new Map<number, { handle: ReturnType<typeof setTimeout>; expiresAt: number }>()
 let nextId = 1
 
-// Los errores requieren lectura: permanecen más tiempo
 const DURATION: Record<Toast['kind'], number> = {
   success: 4500,
   info: 4500,
@@ -42,7 +40,6 @@ function pause() {
 
 function resume() {
   for (const [id, timer] of timers) {
-    // Garantiza un margen mínimo para que no desaparezca bajo el cursor
     schedule(id, Math.max(timer.expiresAt - Date.now(), 1200))
   }
 }

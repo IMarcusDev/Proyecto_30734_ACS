@@ -11,7 +11,6 @@ export default defineNuxtConfig({
         { name: 'description', content: 'Plataforma segura de firma digital y validación criptográfica' },
       ],
       link: [
-        // Tipografías v3 (UI_DESIGN_SYSTEM §5): Inter (UI), Source Serif 4 (documento), JetBrains Mono (evidencia)
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         {
@@ -23,7 +22,6 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      // URL del API Gateway (NestJS)
       apiBase: process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:3000',
     },
   },

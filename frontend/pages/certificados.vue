@@ -21,13 +21,11 @@ const organization = ref('')
 const busy = ref(false)
 const query = ref('')
 
-// Ceremonia de clave privada (UI_DESIGN_SYSTEM §11.1): se muestra una única vez
 const issued = ref<{ private_key: string; certificate: string; serial_number: string } | null>(null)
 const keyVisible = ref(false)
-const keySaved = ref(false) // habilita el checkbox tras descargar o copiar
+const keySaved = ref(false)
 const keyConfirmed = ref(false)
 
-// Revocación con doble fricción (§11.4)
 const revoking = ref<CertItem | null>(null)
 const revokeReason = ref('')
 const revokeChallenge = ref('')
@@ -54,7 +52,6 @@ function displayStatus(c: CertItem): string {
   return c.status
 }
 
-// Resumen antes del detalle: el estado de salud de los certificados en un vistazo
 const kpiVigentes = computed(() => certs.value.filter((c) => displayStatus(c) === 'valid').length)
 const kpiExpiring = computed(() => certs.value.filter((c) => displayStatus(c) === 'expiring').length)
 const kpiRevoked = computed(() => certs.value.filter((c) => c.status === 'revoked').length)
@@ -153,7 +150,6 @@ async function copyKey() {
   keySaved.value = true
 }
 
-// Cadena de confianza: ancla pública de la CA + registro de revocación
 async function downloadCa() {
   try {
     const { ca_certificate } = await api<{ ca_certificate: string }>('/cert/ca')
@@ -202,7 +198,6 @@ onMounted(load)
       </div>
     </header>
 
-    <!-- Ceremonia: la clave privada se entrega una sola vez -->
     <section v-if="issued" class="card key-ceremony" aria-labelledby="key-title">
       <div class="row" style="margin-bottom: 8px">
         <AppIcon name="key" />
@@ -248,7 +243,6 @@ onMounted(load)
       </div>
     </section>
 
-    <!-- Resumen antes del detalle -->
     <section class="kpis" aria-label="Resumen de certificados">
       <div class="kpi ok">
         <span class="kpi-icon"><AppIcon name="check-circle" :size="20" /></span>
@@ -281,9 +275,7 @@ onMounted(load)
     </section>
 
     <div class="page-grid">
-      <!-- Zona principal: la tabla es la protagonista -->
       <section aria-label="Lista de certificados">
-        <!-- Confirmación de revocación: consecuencia explícita + reto del serial -->
         <section v-if="revoking" class="card danger-panel" aria-labelledby="revoke-title">
           <h2 id="revoke-title">Revocar certificado CN={{ revoking.common_name }}</h2>
           <p class="small secondary" style="margin-top: 0">
@@ -397,7 +389,6 @@ onMounted(load)
         </div>
       </section>
 
-      <!-- Carril: acción de emisión + contexto de la CA, siempre a la vista -->
       <aside class="rail" aria-label="Acciones y contexto">
         <section class="card" aria-labelledby="issue-title">
           <div class="row" style="margin-bottom: 4px">

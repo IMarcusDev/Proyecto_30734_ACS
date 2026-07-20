@@ -40,7 +40,6 @@ async function onLogout() {
             <AppIcon name="lock" :size="16" /> Cifrado
           </NuxtLink>
 
-          <!-- Auditoría y panel son exclusivos de admin -->
           <template v-if="role === 'admin'">
             <NuxtLink to="/admin" class="nav-link">
               <AppIcon name="shield" :size="16" /> Panel

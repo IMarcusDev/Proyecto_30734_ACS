@@ -61,7 +61,6 @@ export function useApi() {
     }
   }
 
-  // Wrapper de $fetch: agrega el Bearer y reintenta una vez tras refresh en 401
   async function api<T>(path: string, options: Record<string, any> = {}): Promise<T> {
     const doFetch = () =>
       $fetch<T>(`${base}${path}`, {
@@ -111,7 +110,6 @@ export function useApi() {
     try {
       await api('/auth/logout', { method: 'POST' })
     } catch {
-      // el token pudo expirar; la sesión local se cierra igual
     }
 
     setTokens(null, null)

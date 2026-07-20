@@ -61,7 +61,6 @@ onMounted(load)
       </div>
     </header>
 
-    <!-- Resumen antes del detalle -->
     <section class="kpis kpis-3" aria-label="Resumen de eventos">
       <div class="kpi ok">
         <span class="kpi-icon"><AppIcon name="check-circle" :size="20" /></span>
@@ -86,7 +85,6 @@ onMounted(load)
       </div>
     </section>
 
-    <!-- Barra de filtros: filtrar una tabla no merece ninguna fricción -->
     <div class="row" style="margin-bottom: 16px; gap: 12px">
       <div class="search" style="flex: 1; max-width: 420px">
         <AppIcon name="search" :size="16" />

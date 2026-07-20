@@ -1,6 +1,4 @@
 <script setup lang="ts">
-// El sello (UI_DESIGN_SYSTEM §7.1): firma visual del sistema. Hereda el color
-// semántico vía currentColor; aparece solo en veredictos y como marca de agua.
 const props = defineProps<{ status?: 'ok' | 'bad' | 'revoked' | 'neutral'; size?: number }>()
 
 const uid = useId()
@@ -12,7 +10,6 @@ const WORD: Record<string, string> = {
   neutral: 'SIN FIRMA',
 }
 
-// Trazos centrados en 24x24 (mismo lenguaje que AppIcon)
 const CENTER: Record<string, string> = {
   ok: 'M20 6 9 17l-5-5',
   bad: 'M18 6 6 18 M6 6l12 12',
@@ -21,7 +18,6 @@ const CENTER: Record<string, string> = {
 }
 
 const status = computed(() => props.status ?? 'ok')
-// Compuesto para llenar el anillo (~46 caracteres) sin cortar palabras en la costura
 const ringText = computed(() => `${WORD[status.value]} · CA RAÍZ SIMULADA · ${WORD[status.value]} ·`)
 </script>
 

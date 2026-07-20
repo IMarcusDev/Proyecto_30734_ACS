@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// Set lineal sobrio (paths de Lucide), un solo grosor de trazo (UI_DESIGN §8)
 const props = defineProps<{ name: string; size?: number }>()
 
 const paths: Record<string, string> = {

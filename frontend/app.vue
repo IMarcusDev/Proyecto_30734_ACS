@@ -1,7 +1,6 @@
 <script setup lang="ts">
 const { toasts, dismiss, pause, resume } = useToast()
 
-// Tema dual: claro por defecto (UI_DESIGN §3), oscuro como opción persistida
 onMounted(() => {
   const theme = localStorage.getItem('theme')
 

@@ -9,7 +9,6 @@ export interface StampPlacement {
 const props = defineProps<{ blob: Blob; signerName: string }>()
 const placement = defineModel<StampPlacement | null>({ default: null })
 
-// Deben coincidir con stamp_service.py (STAMP_ASPECT_RATIO, MIN/MAX_WIDTH_FRACTION)
 const ASPECT = 0.32
 const MIN_W = 0.15
 const MAX_W = 0.8
@@ -31,7 +30,6 @@ let pdfDoc: {
 } | null = null
 let renderTask: { cancel: () => void; promise: Promise<void> } | null = null
 
-// Alto del sello como fracción del alto de página (depende de la proporción de la página)
 const heightFrac = computed(() => widthFrac.value * ASPECT * (pagePts.value.w / pagePts.value.h))
 
 const sizeCm = computed(() => {
@@ -308,7 +306,6 @@ onUnmounted(() => {
   color: var(--text-secondary, inherit);
 }
 
-/* Marcador del sello: mismo layout que el sello real (QR izquierda + texto) */
 .stamp-ghost {
   position: absolute;
   display: flex;
