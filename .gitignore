@@ -31,3 +31,6 @@ services/crypto/storage/ca/*
 .agents/
 .claude/
 skills-lock.json
+
+# Contexto para agentes (no forma parte del código de producción)
+CLAUDE.md

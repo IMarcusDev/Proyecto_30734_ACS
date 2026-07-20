@@ -1,540 +1,173 @@
-**CARRERA DE INGENIERÍA DE SOFTWARE**
+# SelloDigital — Plataforma Web Segura de Firma Digital y Validación Criptográfica
 
-**INGENIERÍA DE SEGURIDAD DEL SOFTWARE**
+Plataforma web para **generar claves, emitir y gestionar certificados X.509 firmados por una
+Autoridad Certificadora (CA) simulada, firmar documentos PDF, verificar su autenticidad e
+integridad y cifrar/descifrar archivos**, con un **portal público de verificación** y prácticas
+**DevSecOps** de extremo a extremo. Toma como referente funcional a FIRMAEC; es un proyecto
+**académico sin validez legal**.
 
-**Proyecto Final de Asignatura**
+> **Estado:** producto completo y desplegable en local. Auditoría de calidad (SQA) cerrada
+> (Mantenimiento 1 y 2). Cobertura de pruebas del núcleo cripto **96.76%**.
 
-**Nombre del Proyecto:**
-**Desarrollo de una Plataforma Web Segura de Firma Digital y Validación Criptográfica Aplicando DevSecOps.**
+---
 
-## **Objetivo General**
+## Características
 
-Desarrollar una plataforma web segura utilizando principios de Ingeniería de Software, Criptografía Aplicada y DevSecOps, capaz de generar, firmar, validar y proteger documentos digitales mediante funciones hash, criptografía simétrica y asimétrica, certificados digitales y una Autoridad Certificadora (CA) simulada, implementada en un entorno virtualizado de red controlada en Linux.
+- **Autenticación y sesión:** registro, login, JWT *access/refresh* con rotación, logout con denylist, recuperación de contraseña.
+- **CA simulada + certificados (CRUD):** Root CA que firma certificados de usuario; emisión, consulta con estado, revocación con **CRL público**, descarga del certificado raíz.
+- **Documentos y firma:** subir PDF, firmar (RSA-PSS sobre SHA-256) con **sello visual** opcional (QR al portal), verificar, descargar, eliminar.
+- **Verificación pública:** valida integridad + firma + estado del certificado sin autenticación.
+- **Integridad y cifrado:** SHA-256; **cifrado híbrido** AES-256-GCM + RSA-OAEP.
+- **Seguridad transversal:** RBAC (matriz única), **RLS** en PostgreSQL, Zero Trust *service-to-service*, auditoría estructurada, cabeceras de seguridad y *rate limiting*.
 
-El proyecto deberá integrar:
+## Arquitectura
 
-* frontend,
-* backend,
-* bases de datos,
-* operaciones CRUD,
-* seguridad informática,
-* pruebas de validación,
-* automatización DevSecOps
+Cliente–servidor con microservicios containerizados y un API Gateway (BFF) como único punto de entrada.
 
-fortaleciendo competencias propias de la Ingeniería de Software moderna.
+```
+Frontend (Nuxt 3) ──HTTPS+JWT──▶ Gateway (NestJS) ──X-Service-Token──▶ Crypto (FastAPI/Python) ──▶ PostgreSQL (+RLS)
+                                                                                         └─▶ Almacenamiento (PEM, PDF, .sig)
+```
 
-## **Contexto Académico**
+| Componente | Tecnología | Puerto (local) |
+|---|---|---|
+| Frontend | Nuxt 3 / Vue 3 | 3001 |
+| API Gateway / BFF | NestJS | 3000 |
+| Servicio criptográfico | Python / FastAPI | 8000 (interno) |
+| Base de datos | PostgreSQL | interno |
+| Mailpit (correo de desarrollo) | — | 127.0.0.1:8025 |
 
-Proyecto orientado a estudiantes de:
+Detalle de diseño en [docs/Arquitectura.md](docs/Arquitectura.md) y [docs/SRS.md](docs/SRS.md).
 
-* 7mo semestre de Ingeniería de Software.
+---
 
-Duración:
+## Despliegue local rápido (recomendado)
 
-* 8-10 semanas.
+Requisitos: Docker + Docker Compose.
 
-Dedicación estimada:
+```sh
+cd infra
+cp example.env .env          # edita secretos (BD, JWT_SECRET ≥ 32, SERVICE_TOKEN, CA_KEY_PASSWORD)
+# opcional: genera secretos fuertes automáticamente
+bash deploy/gen-secrets.sh   # ver infra/deploy/README.md
+docker compose up --build
+```
 
-* entre 4 y 5 horas semanales.
+Levanta **PostgreSQL + crypto + gateway (:3000) + frontend (:3001) + Mailpit (:8025)**. El
+contenedor del servicio cripto crea tablas + RLS al arrancar. La red `backend` es interna: solo se
+exponen el gateway y el frontend.
 
-Modalidad:
+- **App:** http://localhost:3001
+- **API (gateway):** http://localhost:3000
+- **Correo de desarrollo (Mailpit):** http://127.0.0.1:8025
 
-* grupos de 2 o 3 estudiantes (recomendado).
+Verificación post-despliegue (smoke test): `bash infra/deploy/smoke.sh`.
 
-El alcance del proyecto está delimitado para que pueda ser desarrollado de manera realista dentro del nivel académico de los estudiantes.
+### Primer administrador
 
-## **Propósito Formativo**
+El primer admin se asigna manualmente en la BD (el registro público crea usuarios `firmante`):
 
-Este proyecto busca fortalecer competencias en:
+```sql
+UPDATE users SET role = 'admin' WHERE username = '<tu_usuario>';
+```
 
-* Ingeniería de Software,
-* desarrollo full stack,
-* diseño de sistemas seguros,
-* criptografía aplicada,
-* DevSecOps,
-* pruebas y validación,
-* investigación aplicada,
-* y redacción científica.
+---
 
-Los estudiantes deberán integrar conocimientos adquiridos durante la carrera en:
+## Desarrollo por servicio (sin Docker)
 
-* programación,
-* arquitectura de software,
-* redes,
-* bases de datos,
-* seguridad informática,
-* y metodologías ágiles.
+<details>
+<summary><strong>Servicio criptográfico (Python / FastAPI)</strong></summary>
 
-**Desarrollo Bajo Metodologías Ágiles (Obligatorio)**
+```sh
+cd services/crypto
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+cp example.env .env          # edita credenciales de BD, JWT_SECRET, directorios de storage
+python -m src.db             # crea tablas + RLS (PostgreSQL debe existir)
+python main.py               # uvicorn en :8000
+```
+Referencia completa de endpoints: [services/crypto/MANUAL.md](services/crypto/MANUAL.md).
+</details>
 
-La plataforma deberá desarrollarse utilizando alguna metodología ágil.
+<details>
+<summary><strong>Gateway (NestJS)</strong></summary>
 
-**Arquitectura de Software Esperada**
+```sh
+cd gateway
+npm install                  # (usa --no-bin-links en montajes samba)
+npm run build && npm start   # :3000
+```
+Requiere el **mismo** `JWT_SECRET` que el servicio cripto y un `SERVICE_TOKEN` compartido.
+</details>
 
-La solución deberá implementar una arquitectura cliente-servidor que incluya:
+<details>
+<summary><strong>Frontend (Nuxt 3)</strong></summary>
 
-### Frontend
+```sh
+cd frontend
+npm install
+npm run dev                  # :3001, habla con el gateway vía NUXT_PUBLIC_API_BASE
+```
+</details>
 
-Interfaz gráfica para interacción con usuarios.
+---
 
-Puede desarrollarse con:
+## Pruebas y calidad
 
-* HTML/CSS/JavaScript,
-  o
-* React básico.
+```sh
+# Servicio cripto: 50 pruebas, cobertura ≥ 85% (actual 96.76%)
+cd services/crypto && pip install -r requirements-dev.txt && pytest
 
-### Backend
+# Gateway: pruebas unitarias del guard JWT y las rutas públicas
+cd gateway && npm test
+```
 
-Lógica de negocio y servicios criptográficos.
+**CI (GitHub Actions, `.github/workflows/ci.yml`)** — todo bloqueante:
+`ruff` · `pytest` + cobertura · **Bandit** (SAST) · **pip-audit** + **npm audit** (high+) ·
+build de gateway/frontend · **pruebas del gateway (Vitest)** · **Trivy** sobre la imagen del
+servicio cripto (HIGH/CRITICAL corregibles).
 
-Uso obligatorio de:
+Gestión de vulnerabilidades: [security/VULNERABILIDADES.md](security/VULNERABILIDADES.md).
+Pentest de la aplicación: [security/pentest/](security/pentest/) (`app-tests.sh`, 9/9 controles).
 
-* Python.
+---
 
-Framework sugerido:
+## Seguridad (resumen)
 
-* Flask,
-  o
-* FastAPI.
+- Contraseñas con **bcrypt**; JWT `HS256` de corta duración con denylist de logout.
+- Claves privadas de usuario **nunca** se almacenan en el servidor; la clave de la Root CA vive cifrada en disco.
+- **RBAC** (`accion:recurso:alcance`) como fuente única + **RLS** forzada en PostgreSQL (rol sin `BYPASSRLS`).
+- **Zero Trust** *service-to-service* (`X-Service-Token`, comparación en tiempo constante), CORS restringido y *rate limiting* en `/auth`.
+- Secretos fuera del repositorio (`.env` ignorado; `JWT_SECRET` ≥ 32).
 
-### Conexión Base de Datos
+Modelo completo en [docs/Seguridad.md](docs/Seguridad.md).
 
-Persistencia de información del sistema.
+---
 
-Opciones:
+## Estructura del repositorio
 
-* PostgreSQL,
-* SQLite.
+```
+frontend/          Nuxt 3 (UI)
+gateway/           NestJS (BFF / API Gateway)
+services/crypto/   Python / FastAPI (núcleo criptográfico) — MANUAL.md, tests/
+infra/             Docker Compose + deploy/ (gen-secrets.sh, smoke.sh)
+docs/              SRS.md, backlog.md, Arquitectura, Requisitos, Seguridad, UI_DESIGN_SYSTEM…
+sqa/               Auditoría de calidad: hallazgos, planes CAPA, reportes y checklist de producción
+security/          Gestión de vulnerabilidades y pentest
+.github/workflows/ Pipeline CI DevSecOps
+```
 
-### CRUD Obligatorio
+## Documentación
 
-El sistema deberá implementar operaciones CRUD para al menos:
+| Documento | Contenido |
+|---|---|
+| [docs/SRS.md](docs/SRS.md) | Especificación de requisitos (IEEE 830), trazabilidad y estado. |
+| [docs/backlog.md](docs/backlog.md) | Backlog de producto y de mantenimiento/calidad. |
+| [docs/Arquitectura.md](docs/Arquitectura.md) | Arquitectura, modelo de datos y ADRs. |
+| [docs/Seguridad.md](docs/Seguridad.md) | RBAC, RLS y Zero Trust. |
+| [services/crypto/MANUAL.md](services/crypto/MANUAL.md) | Referencia de la API (request/response). |
+| [sqa/](sqa/) | Auditoría SQA: `AUDITORIA_CODIGO.md`, planes CAPA, reportes y `CHECKLIST-PRODUCCION.md`. |
 
-#### Usuarios
+---
 
-* Crear,
-* Consultar,
-* Actualizar,
-* Eliminar.
-
-#### Certificados
-
-* Emitir,
-* Consultar,
-* Revocar.
-
-#### Documentos
-
-* Subir,
-* Firmar,
-* Consultar,
-* Eliminar.
-
-## **Entorno Virtualizado Obligatorio**
-
-El proyecto deberá implementarse en un entorno virtualizado compuesto por:
-
-* Kali Linux
-* Ubuntu Desktop
-* Ubuntu Server
-* Metasploitable 2
-
-## **Objetivo Técnico del Sistema**
-
-La plataforma deberá permitir:
-
-* autenticación segura,
-* generación de claves criptográficas,
-* firma digital de documentos,
-* verificación de integridad mediante hash,
-* emisión y validación de certificados digitales,
-* cifrado y descifrado de archivos,
-* monitoreo básico de seguridad,
-* gestión CRUD,
-* y aplicación de prácticas DevSecOps.
-
-## **DevSecOps — Requisito Obligatorio**
-
-La plataforma deberá integrar principios DevSecOps durante todo el ciclo de vida del software.
-
-### Requisitos mínimos DevSecOps
-
-#### Seguridad en el desarrollo
-
-* validación de entradas,
-* manejo seguro de credenciales,
-* prevención básica de vulnerabilidades.
-
-#### Control de versiones
-
-Uso obligatorio de:
-
-* Git
-
-Repositorio:
-
-* GitHub o GitLab.
-
-#### Integración continua básica
-
-Implementar:
-
-* pruebas automáticas simples,
-* ejecución automática mediante commits,
-* análisis estático básico.
-
-Herramientas sugeridas:
-
-* GitHub Actions,
-* GitLab CI/CD.
-
-#### Escaneo de seguridad
-
-Aplicar herramientas como:
-
-* Bandit,
-* Nmap,
-* Trivy,
-* OWASP Dependency Check.
-
-#### Gestión de vulnerabilidades
-
-Documentar:
-
-* vulnerabilidades detectadas,
-* severidad,
-* mitigaciones implementadas.
-
-## **Temas Criptográficos Obligatorios**
-
-### 1. Hash
-
-Implementar:
-
-* SHA-256.
-
-Aplicaciones:
-
-* integridad,
-* protección de contraseñas.
-
-### 2. Criptografía Simétrica
-
-Implementar:
-
-* AES.
-
-Aplicación:
-
-* cifrado de archivos.
-
-### 3. Criptografía Asimétrica
-
-Implementar:
-
-* RSA.
-
-Aplicaciones:
-
-* firma digital,
-* intercambio seguro de claves.
-
-### 4. Firma Digital
-
-La plataforma deberá:
-
-* firmar documentos,
-* verificar autenticidad,
-* detectar alteraciones.
-
-### 5. Certificados Digitales
-
-Implementar:
-
-* emisión,
-* validación,
-* expiración básica.
-
-### 6. Autoridad Certificadora Simulada
-
-La plataforma deberá incluir:
-
-* generación de certificados,
-* firma de certificados,
-* validación básica de confianza.
-
-## Escenario de Red Controlada
-
-### Ubuntu Server
-
-Hospedará:
-
-* backend,
-* base de datos,
-* APIs criptográficas.
-
-### Ubuntu Desktop
-
-Funcionará como:
-
-* cliente legítimo.
-
-### Kali Linux
-
-Se utilizará para:
-
-* pruebas de seguridad,
-* escaneo,
-* validación de vulnerabilidades.
-
-### Metasploitable2
-
-Se utilizará para:
-
-* análisis controlado de riesgos,
-* pruebas de detección y monitoreo.
-
-## **Funcionalidades Obligatorias**
-
-### Gestión de Usuarios
-
-* login seguro,
-* contraseñas hasheadas,
-* control de sesiones.
-
-### Firma Digital
-
-* firmar archivos,
-* verificar firmas.
-
-### Integridad
-
-* generación y comparación de hashes.
-
-### Cifrado
-
-* cifrado y descifrado de archivos.
-
-### Certificados Digitales
-
-* emisión,
-* validación.
-
-### CRUD Completo
-
-Implementación de:
-
-* formularios,
-* consultas,
-* actualización de registros,
-* eliminación lógica o física.
-
-### Logs y Auditoría
-
-Registrar:
-
-* accesos,
-* eventos criptográficos,
-* errores,
-* validaciones.
-
-### Pipeline DevSecOps
-
-Demostrar:
-
-* automatización básica,
-* pruebas automáticas,
-* análisis de seguridad.
-
-## **Evaluación Experimental del Sistema**
-
-La plataforma deberá someterse a pruebas de:
-
-* evaluación,
-* verificación,
-* validación.
-
-## **Verificación de la Implementación**
-
-Los estudiantes deberán demostrar:
-
-* funcionamiento correcto de módulos,
-* integridad de operaciones criptográficas,
-* consistencia de resultados.
-
-### Ejemplos mínimos
-
-#### Verificación de Hash
-
-* mismo archivo → mismo hash,
-* archivo alterado → hash diferente.
-
-#### Verificación de Firma
-
-* documento modificado → firma inválida.
-
-#### Verificación de Certificados
-
-* certificados válidos,
-* expirados,
-* alterados.
-
-## **Validación del Sistema**
-
-La validación deberá demostrar:
-
-* cumplimiento de objetivos,
-* funcionamiento bajo escenarios reales simulados.
-
-### Escenarios mínimos
-
-* autenticación segura,
-* firma válida,
-* detección de alteraciones,
-* cifrado funcional,
-* validación correcta de certificados,
-* pruebas desde Kali Linux,
-* identificación básica de vulnerabilidades.
-
-## **Análisis Estadístico Obligatorio**
-
-Los grupos deberán realizar un análisis estadístico simple derivado de las pruebas realizadas.
-
-### Métricas sugeridas
-
-* tiempo promedio de cifrado,
-* tiempo promedio de validación,
-* porcentaje de detección de alteraciones,
-* tasa de éxito de autenticación,
-* vulnerabilidades detectadas,
-* porcentaje mitigado.
-
-### Herramientas sugeridas
-
-* Python,
-* pandas,
-* matplotlib,
-* Excel,
-* Jupyter Notebook.
-
-## **Organización del Grupo**
-
-El proyecto es responsabilidad conjunta de los tres integrantes.
-
-Todos los integrantes deberán participar en:
-
-* análisis,
-* diseño,
-* implementación,
-* pruebas,
-* documentación,
-* validación,
-* despliegue,
-* y defensa final.
-
-## Planificación Recomendada (8 semanas)
-
-| **Semana** | **Actividad** |
-| --- | --- |
-| 1 | Investigación y planificación ágil |
-| 2 | Configuración del entorno virtual |
-| 3 | Desarrollo frontend, backend y CRUD |
-| 4 | Implementación de autenticación y hash |
-| 5 | Implementación criptográfica |
-| 6 | Firma digital, certificados y DevSecOps |
-| 7 | Evaluación, pruebas y análisis estadístico |
-| 8 | Artículo técnico y defensa final |
-
-## **Artículo Técnico — Producto Final Obligatorio**
-
-Cada grupo deberá redactar un artículo técnico derivado del proyecto.
-
-### Contenido mínimo del artículo
-
-#### 1. Introducción
-
-* problema,
-* importancia de la seguridad.
-
-#### 2. Marco Teórico
-
-* criptografía,
-* firmas digitales,
-* certificados,
-* DevSecOps,
-* metodologías ágiles.
-
-#### 3. Metodología
-
-* arquitectura,
-* entorno virtual,
-* herramientas utilizadas,
-* metodología ágil aplicada.
-
-#### 4. Implementación
-
-* frontend,
-* backend,
-* CRUD,
-* base de datos,
-* integración criptográfica.
-
-#### 5. Evaluación Experimental
-
-* pruebas realizadas,
-* métricas,
-* resultados.
-
-#### 6. Verificación y Validación
-
-* escenarios,
-* funcionamiento,
-* análisis técnico.
-
-#### 7. Resultados
-
-* tablas,
-* gráficos,
-* estadísticas.
-
-#### 8. Conclusiones
-
-* aprendizajes,
-* limitaciones,
-* mejoras futuras.
-
-## **Entregables**
-
-1. Código Fuente
-   Repositorio Git funcional y documentado.
-2. Plataforma Implementada
-   Funcionando en entorno virtualizado.
-3. Informe Técnico.
-4. Artículo Técnico.
-5. Video Demostrativo.
-6. Presentación y Defensa Final.
-
-## Sistema de Evaluación
-
-| **Componente** | **Peso** |
-| --- | --- |
-| Implementación del Proyecto | 50% |
-| Artículo Técnico | 25% |
-| Defensa del Proyecto | 25% |
-
-## **Competencias Esperadas**
-
-Al finalizar el proyecto, los estudiantes habrán fortalecido competencias en:
-
-* Ingeniería de Software,
-* desarrollo full stack,
-* metodologías ágiles,
-* criptografía aplicada,
-* DevSecOps,
-* validación experimental,
-* seguridad informática,
-* virtualización,
-* investigación aplicada,
-* y escritura científica.
-
-**Fecha de entrega:** Últimos días de Clases.
+*Proyecto académico (Ingeniería de Seguridad del Software). Referente funcional: FIRMAEC. Sin validez legal.*
