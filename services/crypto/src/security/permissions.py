@@ -1,5 +1,7 @@
 from fastapi import HTTPException
 
+from src.constants import Role
+
 # Única fuente de verdad de la matriz RBAC (Seguridad.md §3, RS-17).
 # Convención: accion:recurso:alcance, con alcance own | any.
 
@@ -35,8 +37,8 @@ _ADMIN = _FIRMANTE | {
 }
 
 PERMISSIONS_BY_ROLE: dict[str, set[str]] = {
-  'firmante': _FIRMANTE,
-  'admin': _ADMIN,
+  Role.FIRMANTE: _FIRMANTE,
+  Role.ADMIN: _ADMIN,
 }
 
 
@@ -45,7 +47,7 @@ def has_permission(role: str, permission: str) -> bool:
 
 
 def require(user: dict, permission: str) -> None:
-  if not has_permission(user.get('role', 'public'), permission):
+  if not has_permission(user.get('role', Role.PUBLIC), permission):
     raise HTTPException(status_code=403, detail='Forbidden')
 
 
@@ -54,7 +56,7 @@ def require_owner_or(user: dict, owner_id: int, action_resource: str) -> None:
 
   action_resource va sin alcance, p. ej. 'read:cert'.
   """
-  role = user.get('role', 'public')
+  role = user.get('role', Role.PUBLIC)
 
   if int(user['sub']) == owner_id and has_permission(role, f'{action_resource}:own'):
     return

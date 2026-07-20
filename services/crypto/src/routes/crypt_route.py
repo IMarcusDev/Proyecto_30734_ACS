@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from src.constants import CertStatus
 from src.db.conn import get_db
-from src.repositories.certificate_repository import CertificateRepository
+from src.errors import ConflictError
+from src.routes.common import build_certificate_service, get_certificate_record_or_404
 from src.schemas.crypt import DecryptRequest, EncryptResponse
 from src.security.dependencies import get_current_user
 from src.services.audit_service import AuditService
-from src.services.ca_service import CaService
-from src.services.certificate_service import CertificateService
 from src.services.crypt_service import CryptService
 from src.services.signature_service import SignatureService
 
@@ -26,30 +26,16 @@ def encrypt_file(
   db: Session = Depends(get_db)
 ):
   """Cifra un archivo para el titular de un certificado (cifrado híbrido ADR-005)."""
-  record = CertificateRepository(db).get_by_serial(certificate_serial)
+  record = get_certificate_record_or_404(db, certificate_serial)
 
-  if record is None:
-    raise HTTPException(
-      status_code=404,
-      detail=f'No se encontró el certificado con serial {certificate_serial}'
-    )
+  if record.status == CertStatus.REVOKED:
+    raise ConflictError('El certificado está revocado')
 
-  if record.status == 'revoked':
-    raise HTTPException(status_code=409, detail='El certificado está revocado')
-
-  certificate_service = CertificateService(CaService())
-
-  try:
-    certificate = certificate_service.load_certificate(certificate_serial)
-
-  except FileNotFoundError:
-    raise HTTPException(
-      status_code=404,
-      detail=f'No se encontró el certificado con serial {certificate_serial}'
-    )
+  certificate_service = build_certificate_service()
+  certificate = certificate_service.load_certificate(certificate_serial)
 
   if not certificate_service.is_within_validity(certificate):
-    raise HTTPException(status_code=409, detail='El certificado está expirado')
+    raise ConflictError('El certificado está expirado')
 
   envelope = CryptService().encrypt_hybrid(
     file.file.read(),

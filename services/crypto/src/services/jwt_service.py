@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 
 from src.config.dotenv import Env
+from src.constants import Role
 
 
 class JwtService:
@@ -28,10 +29,10 @@ class JwtService:
       algorithm='HS256'
     )
 
-  def generate_token(self, user_id: int, role: str = 'firmante') -> str:
+  def generate_token(self, user_id: int, role: str = Role.FIRMANTE) -> str:
     return self._generate(user_id, role, 'access', Env.JWT_EXPIRATION_HOURS)
 
-  def generate_refresh_token(self, user_id: int, role: str = 'firmante') -> str:
+  def generate_refresh_token(self, user_id: int, role: str = Role.FIRMANTE) -> str:
     return self._generate(user_id, role, 'refresh', Env.JWT_REFRESH_EXPIRATION_HOURS)
 
   def verify_token(self, token: str, expected_type: str = 'access') -> dict:

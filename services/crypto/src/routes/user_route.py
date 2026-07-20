@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from src.db.conn import get_db
+from src.errors import ConflictError
 from src.repositories.user_repository import UserRepository
 from src.schemas.user import (
   UserCreateRequest,
@@ -36,11 +37,11 @@ def create_user(body: UserCreateRequest, request: Request, db: Session = Depends
 
     return user.to_dict()
 
-  except ValueError as e:
+  except ConflictError as e:
     audit.log('create:user', resource=f'username:{body.username}',
               outcome='failure', detail=str(e), request=request)
 
-    raise HTTPException(status_code=409, detail=str(e))
+    raise
 
 
 @router.get('/', response_model=list[UserResponse])
@@ -82,20 +83,16 @@ def update_user(
 ):
   require_owner_or(user, user_id, 'update:user')
 
-  try:
-    updated = build_user_service(db).update_user(
-      user_id,
-      name=body.name,
-      password=body.password
-    )
+  updated = build_user_service(db).update_user(
+    user_id,
+    name=body.name,
+    password=body.password
+  )
 
-    AuditService(db).log('update:user', resource=f'user:{user_id}',
-                         user_id=int(user['sub']), request=request)
+  AuditService(db).log('update:user', resource=f'user:{user_id}',
+                       user_id=int(user['sub']), request=request)
 
-    return updated.to_dict()
-
-  except LookupError as e:
-    raise HTTPException(status_code=404, detail=str(e))
+  return updated.to_dict()
 
 
 @router.patch('/{user_id}/role', response_model=UserResponse)
@@ -135,13 +132,9 @@ def delete_user(
 ):
   require_owner_or(user, user_id, 'delete:user')
 
-  try:
-    build_user_service(db).delete_user(user_id)
+  build_user_service(db).delete_user(user_id)
 
-    AuditService(db).log('delete:user', resource=f'user:{user_id}',
-                         user_id=int(user['sub']), request=request)
+  AuditService(db).log('delete:user', resource=f'user:{user_id}',
+                       user_id=int(user['sub']), request=request)
 
-    return {'message': 'Usuario eliminado correctamente'}
-
-  except LookupError as e:
-    raise HTTPException(status_code=404, detail=str(e))
+  return {'message': 'Usuario eliminado correctamente'}
