@@ -4,7 +4,6 @@ import uuid
 
 import pytest
 
-# El entorno debe existir antes de importar src (Env falla en import)
 _base = tempfile.mkdtemp(prefix='crypto-tests-')
 os.makedirs(f'{_base}/docs')
 os.makedirs(f'{_base}/certs')
@@ -17,6 +16,8 @@ os.environ.update({
   'DOCUMENTS_DIR': f'{_base}/docs',
   'CERTS_DIR': f'{_base}/certs',
   'OUTBOX_DIR': f'{_base}/outbox',
+  'SERVICE_TOKEN': '',
+  'SMTP_HOST': '',
 })
 
 from sqlalchemy import create_engine, event  # noqa: E402
@@ -50,7 +51,6 @@ PASSWORD = 'clave-segura-123'
 
 @pytest.fixture(autouse=True)
 def reset_rate_limit():
-  # El limitador de /auth es en memoria por proceso: se limpia entre tests
   main._rate_buckets.clear()
 
   yield

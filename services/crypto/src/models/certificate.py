@@ -15,7 +15,6 @@ class Certificate(Base):
     index=True
   )
 
-  # Serial X.509 en hexadecimal (como lo expone la API)
   serial: Mapped[str] = mapped_column(
     String(64),
     unique=True,
@@ -39,7 +38,6 @@ class Certificate(Base):
     default='EC'
   )
 
-  # valid | expired | revoked
   status: Mapped[str] = mapped_column(
     String(20),
     nullable=False,

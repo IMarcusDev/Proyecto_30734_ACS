@@ -2,8 +2,6 @@ from fastapi import HTTPException
 
 from src.constants import Role
 
-# Única fuente de verdad de la matriz RBAC (Seguridad.md §3, RS-17).
-# Convención: accion:recurso:alcance, con alcance own | any.
 
 _FIRMANTE = {
   'read:user:own',

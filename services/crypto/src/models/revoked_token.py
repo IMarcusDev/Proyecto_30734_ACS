@@ -15,7 +15,6 @@ class RevokedToken(Base):
     index=True
   )
 
-  # jti del JWT revocado (logout o rotación de refresh)
   jti: Mapped[str] = mapped_column(
     String(36),
     unique=True,
@@ -23,7 +22,6 @@ class RevokedToken(Base):
     index=True
   )
 
-  # Cuándo expira el token: permite purgar registros viejos
   expires_at: Mapped[datetime] = mapped_column(
     DateTime(timezone=True),
     nullable=False

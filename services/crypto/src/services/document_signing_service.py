@@ -53,7 +53,6 @@ class DocumentSigningService:
 
     private_key = self.signature_service.load_private_key_from_pem(private_key_pem)
 
-    # Firma en memoria; con sello visual el QR enlaza al portal público
     result = self.document_service.sign_document(
       file_name,
       private_key,
@@ -62,8 +61,6 @@ class DocumentSigningService:
       verify_url=verify_url,
     )
 
-    # La clave privada aportada debe corresponder al certificado declarado;
-    # nada se escribe a disco hasta que esta verificación pasa
     if not self.signature_service.verify_digest(
       bytes.fromhex(result['sha256']),
       bytes.fromhex(result['signature']),

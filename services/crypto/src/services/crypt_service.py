@@ -5,8 +5,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-AES_KEY_SIZE = 32   # AES-256
-NONCE_SIZE = 12     # recomendado para GCM
+AES_KEY_SIZE = 32
+NONCE_SIZE = 12
 
 OAEP_PADDING = padding.OAEP(
   mgf=padding.MGF1(algorithm=hashes.SHA256()),

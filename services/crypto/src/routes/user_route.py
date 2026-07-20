@@ -23,7 +23,6 @@ def build_user_service(db: Session) -> UserService:
   return UserService(UserRepository(db), PasswordService())
 
 
-# Registro público
 @router.post('/', response_model=UserResponse, status_code=201)
 def create_user(body: UserCreateRequest, request: Request, db: Session = Depends(get_db)):
   audit = AuditService(db)

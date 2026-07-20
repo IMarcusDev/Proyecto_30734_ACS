@@ -35,7 +35,6 @@ class PasswordResetRepository:
     self.db.commit()
 
   def invalidate_active_for_user(self, user_id: int) -> None:
-    # Pedir un token nuevo anula los anteriores: solo el último enlace sirve
     now = datetime.now(timezone.utc)
 
     (

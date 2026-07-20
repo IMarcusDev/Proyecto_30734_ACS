@@ -19,7 +19,6 @@ class CertificateInfoResponse(BaseModel):
   subject: str
   valid_from: str
   valid_until: str
-  # valid | expired | revoked | invalid
   status: str
   chain_valid: bool
   is_valid: bool

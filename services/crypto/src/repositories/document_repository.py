@@ -51,7 +51,6 @@ class DocumentRepository:
     document.signed_at = datetime.now(timezone.utc)
     document.certificate_serial = certificate_serial
 
-    # El sello visual modifica el PDF: el hash registrado debe ser el firmado
     if sha256 is not None:
       document.sha256 = sha256
 

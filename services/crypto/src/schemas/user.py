@@ -22,7 +22,6 @@ class UserRoleUpdateRequest(BaseModel):
 class UserResponse(BaseModel):
   id: int
   username: str
-  # None en cuentas creadas antes de que el registro pidiera email
   email: str | None = None
   name: str
   role: str

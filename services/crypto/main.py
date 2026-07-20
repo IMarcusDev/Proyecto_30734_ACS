@@ -23,7 +23,6 @@ app = FastAPI(
   version='0.5.0'
 )
 
-# Routes
 app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(document_router)
@@ -33,7 +32,6 @@ app.include_router(hash_router)
 app.include_router(crypt_router)
 app.include_router(audit_router)
 
-# --- Endurecimiento HTTP ---
 
 SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -43,8 +41,6 @@ SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
 }
 
-
-# --- Traducción centralizada de errores de dominio a HTTP (NC-02) ---
 
 def _error_response(status_code: int, detail: str) -> JSONResponse:
   return JSONResponse(
@@ -61,8 +57,6 @@ async def _domain_error_handler(request: Request, exc: DomainError):
 
 @app.exception_handler(ValueError)
 async def _value_error_handler(request: Request, exc: ValueError):
-  # Entradas inválidas de la capa de servicios (p. ej. saneo de nombres, sello
-  # fuera de rango) se reportan de forma uniforme como 400
   return _error_response(400, str(exc))
 
 
@@ -71,7 +65,6 @@ async def _file_not_found_handler(request: Request, exc: FileNotFoundError):
   return _error_response(404, str(exc))
 
 
-# Rate limiting básico en memoria para /auth (fuerza bruta de credenciales)
 RATE_WINDOW_SECONDS = 60
 RATE_LIMIT_REQUESTS = 20
 _rate_buckets: dict[str, deque] = defaultdict(deque)
@@ -79,8 +72,6 @@ _rate_buckets: dict[str, deque] = defaultdict(deque)
 
 @app.middleware('http')
 async def security_middleware(request, call_next):
-  # Zero Trust (RS-14): con SERVICE_TOKEN definido, solo se aceptan peticiones
-  # autenticadas del gateway; nadie confía por estar en la misma red.
   if Env.SERVICE_TOKEN:
     provided = request.headers.get('x-service-token', '')
 

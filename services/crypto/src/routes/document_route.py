@@ -31,7 +31,6 @@ def get_accessible_document(db: Session, user: dict, filename: str, action: str)
   if document is None:
     raise HTTPException(status_code=404, detail=f'File not found: {filename}')
 
-  # own para el dueño; admin accede vía <action>:document:any
   require_owner_or(user, document.user_id, f'{action}:document')
 
   return document
@@ -98,7 +97,6 @@ def sign_document(
   user: dict = Depends(get_current_user),
   db: Session = Depends(get_db)
 ):
-  # Firmar es siempre sobre documento propio (sign:document:own)
   document = get_accessible_document(db, user, f'{file_name}.pdf', 'sign')
 
   result = DocumentSigningService(db).sign(
@@ -155,7 +153,6 @@ def delete_document(
   file_service = FileService()
   file_service.delete_file(document.filename, doc_path)
 
-  # La firma separada (.sig) se elimina junto al documento
   sig_name = f'{os.path.splitext(document.filename)[0]}.sig'
   sig_file = file_service.join_path(sig_name, doc_path)
 

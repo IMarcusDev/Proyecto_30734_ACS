@@ -7,11 +7,8 @@ from reportlab.graphics.shapes import Drawing
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
-# Relación alto/ancho del sello. El marcador de posición del frontend
-# (PdfStampPlacer.vue) usa el mismo valor: si cambia aquí, cambia allá.
 STAMP_ASPECT_RATIO = 0.32
 
-# Fracción mínima/máxima del ancho de página que puede ocupar el sello
 MIN_WIDTH_FRACTION = 0.15
 MAX_WIDTH_FRACTION = 0.8
 
@@ -68,8 +65,6 @@ class StampService:
     stamp_w = width * page_w
     stamp_h = stamp_w * STAMP_ASPECT_RATIO
 
-    # De coordenadas de pantalla (origen arriba-izquierda) a PDF (abajo-izquierda),
-    # manteniendo el sello dentro de la página
     stamp_x = min(max(x * page_w, 0), page_w - stamp_w)
     stamp_y = min(max(page_h - y * page_h - stamp_h, 0), page_h - stamp_h)
 
@@ -99,7 +94,6 @@ class StampService:
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=(page_w, page_h))
 
-    # QR a la izquierda, cuadrado, ocupa todo el alto del sello
     qr = QrCodeWidget(verify_url, barBorder=1)
     bounds = qr.getBounds()
     qr_size = h
@@ -111,7 +105,6 @@ class StampService:
     drawing.add(qr)
     renderPDF.draw(drawing, c, x, y)
 
-    # Bloque de texto a la derecha del QR; cada línea se ajusta al ancho útil
     text_x = x + qr_size + h * 0.08
     text_w = max(w - qr_size - h * 0.16, h * 0.5)
 
@@ -129,7 +122,6 @@ class StampService:
     for text in simpleSplit(FOOTER, 'Helvetica', small_size, text_w)[:2]:
       lines.append((text, 'Helvetica', small_size))
 
-    # Centrado vertical del bloque completo dentro del alto del sello
     block_h = sum(size * 1.25 for _, _, size in lines)
     cursor = y + (h + block_h) / 2
 

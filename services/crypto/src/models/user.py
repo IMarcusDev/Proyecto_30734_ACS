@@ -20,8 +20,6 @@ class User(Base):
     nullable=False
   )
 
-  # Nullable: cuentas creadas antes de la recuperación de contraseña no tienen
-  # email y no pueden usar el flujo de reset hasta registrar uno
   email: Mapped[str | None] = mapped_column(
     String(255),
     unique=True,

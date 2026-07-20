@@ -1,7 +1,6 @@
 from src.db.base import Base
 from src.db.conn import engine
 
-# Importar todos los modelos para registrarlos en el metadata
 import src.models.user  # noqa: F401
 import src.models.certificate  # noqa: F401
 import src.models.document  # noqa: F401
@@ -15,8 +14,6 @@ from sqlalchemy import text
 
 from src.db.rls_policies import apply_rls
 
-# create_all no altera tablas existentes: columnas agregadas después del
-# despliegue inicial se aplican aquí de forma idempotente (sin Alembic)
 MIGRATIONS = [
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(255)',
   'CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)',

@@ -21,7 +21,6 @@ class Document(Base):
     index=True
   )
 
-  # SHA-256 del contenido al momento de subirlo
   sha256: Mapped[str | None] = mapped_column(
     String(64),
     nullable=True
@@ -43,7 +42,6 @@ class Document(Base):
     nullable=True
   )
 
-  # Serial del certificado con el que se firmó (si aplica)
   certificate_serial: Mapped[str | None] = mapped_column(
     String(64),
     nullable=True

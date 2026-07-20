@@ -23,7 +23,7 @@ class MailService:
     smtp_port: int = 1025,
     smtp_from: str = 'no-reply@sellodigital.local',
     smtp_user: str = '',
-    smtp_password: str = '',  # nosec B107 - default vacío = SMTP sin auth, no es credencial hardcodeada
+    smtp_password: str = '',
     smtp_starttls: bool = False
   ) -> None:
     self.outbox_dir = outbox_dir
@@ -66,7 +66,6 @@ class MailService:
     outbox.mkdir(parents=True, exist_ok=True)
 
     safe_to = re.sub(r'[^a-zA-Z0-9@._-]', '_', to)
-    # time_ns completo: los nombres quedan ordenados cronológicamente
     path = outbox / f'{time.time_ns()}-{safe_to}.txt'
 
     path.write_text(

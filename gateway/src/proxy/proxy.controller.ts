@@ -5,7 +5,6 @@ import { Request, Response } from 'express';
 import { JwtGuard } from '../auth/jwt.guard';
 import { config } from '../config';
 
-// Cabeceras hop-by-hop que no deben reenviarse
 const HOP_BY_HOP = new Set([
   'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
   'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length',
@@ -29,8 +28,6 @@ export class ProxyController {
       }
     }
 
-    // Zero Trust (RS-14): el gateway se autentica ante el servicio cripto;
-    // el JWT del usuario se propaga tal cual para la autorización RBAC/RLS.
     headers['x-service-token'] = config.serviceToken;
     headers['x-forwarded-for'] = req.ip ?? '';
 
@@ -55,7 +52,6 @@ export class ProxyController {
 
       upstream.data.pipe(res);
     } catch {
-      // Manejo unificado: el detalle interno no se filtra al cliente
       res.status(502).json({ detail: 'Servicio criptográfico no disponible' });
     }
   }
